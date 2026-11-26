@@ -334,10 +334,8 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
   Future<void> _submitProfile() async {
     final mobile = _mobileNumber.trim();
     final email = _emailAddress.trim();
-    final altMobile = _whatsappNumber.trim();
     final fatherPhone = _fatherContact.trim();
     final guardianPhone = _guardianContact.trim();
-    final pin = _pincode.trim();
 
     // 1. Mobile number validation (10 digits starting with 6-9)
     if (mobile.isEmpty) {
@@ -370,18 +368,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
       return;
     }
 
-    // 3. Alt / WhatsApp phone validation
-    if (altMobile.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(altMobile)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('વોટ્સએપ / વૈકલ્પિક મોબાઇલ નંબર માન્ય 10 અંકનો હોવો જોઈએ (WhatsApp/Alt phone must be 10 digits starting with 6-9)'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
-    // 4. Father contact validation
+    // 3. Father contact validation
     if (fatherPhone.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(fatherPhone)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -403,18 +390,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
       return;
     }
 
-    // 6. Pincode validation
-    if (pin.isNotEmpty && !RegExp(r'^\d{6}$').hasMatch(pin)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('પીનકોડ બરાબર 6 અંકનો હોવો જોઈએ (Pincode must be exactly 6 digits)'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
-    // 7. Candidate Photos validation: 1 Main Photo (Mandatory) + 1 Sub Photo (Optional)
+    // Candidate Photos validation: 1 Main Photo (Mandatory) + 1 Sub Photo (Optional)
     if (_profileImageBytes == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -425,18 +401,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
       return;
     }
 
-    // 9. ID Proof validation (Number & Front/Back both mandatory for any document)
-    if (_idProofNumber.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('કૃપા કરીને $_idProofType નો નંબર દાખલ કરો (Please enter $_idProofType number)'),
-          backgroundColor: Colors.red.shade700,
-          duration: const Duration(seconds: 4),
-        ),
-      );
-      return;
-    }
-
+    // ID Proof photos validation (Front & Back photos required for verification)
     if (_idFrontBytes == null && _idBackBytes == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -561,7 +526,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
       idProofType: _idProofType,
       idProofFrontUrl: uploadedIdFront,
       idProofBackUrl: uploadedIdBack,
-      idProofNumber: _idProofNumber.trim(),
+      idProofNumber: null,
       gender: ProfileModel.normalizeGenderToDisplay(_gender),
       maritalStatus: _maritalStatus ?? 'Never Married (અપરિણીત)',
       dateOfBirth: _dob ?? '2000-01-01',
@@ -586,7 +551,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
       nativePlace: _nativePlace.isNotEmpty ? _nativePlace : (_pargana != 'Select Pargana' ? _pargana : null),
       addressLine: fullAddress.isNotEmpty ? fullAddress : null,
       country: _country.isNotEmpty ? _country : 'India',
-      pincode: _pincode.isNotEmpty ? _pincode : null,
+      pincode: null,
       isPhysicallyDisabled: _isPhysicallyDisabled,
       pwbdCategory: _pwbdCategory,
       isAbroad: _isAbroad,
@@ -596,13 +561,13 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
       fatherName: _fatherName.isNotEmpty ? _fatherName : null,
       fatherOccupation: _fatherOccupation.isNotEmpty ? _fatherOccupation : null,
       fatherContact: _fatherContact.isNotEmpty ? _fatherContact : null,
-      motherName: _motherName.isNotEmpty ? _motherName : null,
-      motherOccupation: _motherOccupation.isNotEmpty ? _motherOccupation : null,
+      motherName: null,
+      motherOccupation: null,
       guardianContact: _guardianContact.isNotEmpty ? _guardianContact : null,
-      siblings: _siblings.isNotEmpty ? _siblings : null,
-      mamasVillage: _mamasVillage.isNotEmpty ? _mamasVillage : null,
+      siblings: null,
+      mamasVillage: null,
       contactPhone: _mobileNumber.isNotEmpty ? _mobileNumber : (_mobileController.text.isNotEmpty ? _mobileController.text : null),
-      altPhone: _whatsappNumber.isNotEmpty ? _whatsappNumber : null,
+      altPhone: null,
       contactEmail: _emailAddress.isNotEmpty ? _emailAddress : (_emailController.text.isNotEmpty ? _emailController.text : null),
       isPhoneVerified: _isCurrentPhoneVerified,
       isEmailVerified: _isCurrentEmailVerified,
@@ -1228,24 +1193,13 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
                 keyboardType: TextInputType.emailAddress,
                 onChanged: (v) => setState(() => _emailAddress = v),
               ),
-              _buildTextField(
-                'WhatsApp / Alt Phone (વોટ્સએપ નંબર - 10 અંક)',
-                'Enter 10-digit WhatsApp / Alt Phone...',
-                Icons.chat_bubble_outline,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-                onChanged: (v) => setState(() => _whatsappNumber = v),
-              ),
 
               const SizedBox(height: 24),
               // Location & Address Section
               _buildSectionHeader(Icons.location_on_outlined, 'Location & Address (રહેઠાણનું સરનામું)'),
               const SizedBox(height: 16),
               _buildTextField('Flat / House / Building Name & No. (મકાન / બિલ્ડિંગ નંબર)', 'Enter Flat / House / Building Name & No...', Icons.domain, onChanged: (v) => setState(() => _houseNumber = v)),
-              _buildTextField('Area / Society / Landmark (સોસાયટી / વિસ્તાર / લેન્ડમાર્ક)', 'Enter Area / Society / Landmark...', Icons.explore_outlined, onChanged: (v) => setState(() => _area = v)),
+              _buildTextField('Village / City (ગામ / શહેર)', 'Enter Village / City (ગામ અથવા શહેરનું નામ)...', Icons.location_city_outlined, onChanged: (v) => setState(() => _area = v)),
               _buildTextField('City / Taluka (શહેર / તાલુકો) *', 'Enter City / Taluka (શહેર / તાલુકો)', Icons.location_city, onChanged: (v) => setState(() => _taluka = v)),
               _buildTextField('District & State (જિલ્લો અને રાજ્ય) *', 'Enter District & State (જિલ્લો અને રાજ્ય)', Icons.map_outlined, onChanged: (v) => setState(() => _district = v)),
               _buildDropdownField(
@@ -1274,17 +1228,6 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
                   onChanged: (v) => setState(() => _abroadCountry = v),
                 ),
               _buildTextField('Country (દેશ) *', 'Enter Country (દેશ)', Icons.public, onChanged: (v) => setState(() => _country = v)),
-              _buildTextField(
-                'Pincode / Zip Code (પીનકોડ - 6 અંક)',
-                'Enter 6-digit Pincode',
-                Icons.markunread_mailbox_outlined,
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
-                ],
-                onChanged: (v) => setState(() => _pincode = v),
-              ),
 
               const SizedBox(height: 24),
               // Career & Employment Details Section
@@ -1548,8 +1491,6 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
                 ],
                 onChanged: (v) => setState(() => _fatherContact = v),
               ),
-              _buildTextField('Mother\'s Name (માતાનું નામ) (મરજિયાત / Optional)', 'Enter Mother\'s Name (જો ઉપલબ્ધ હોય તો)...', Icons.face_3_outlined, onChanged: (v) => setState(() => _motherName = v)),
-              _buildTextField('Mother\'s Occupation (માતાનો વ્યવસાય)', 'Enter Mother\'s Occupation (માતાનો વ્યવસાય)', Icons.work_outline, onChanged: (v) => setState(() => _motherOccupation = v)),
               _buildTextField(
                 'Guardian Contact Number (વાલીનો સંપર્ક નંબર - 10 અંક)',
                 'Enter 10-digit Guardian Contact Number...',
@@ -1561,8 +1502,6 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
                 ],
                 onChanged: (v) => setState(() => _guardianContact = v),
               ),
-              _buildTextField('Brothers & Sisters (ભાઈ-બહેનની વિગત)', 'Enter Brothers & Sisters (ભાઈ-બહેનની વિગત)', Icons.groups_outlined, onChanged: (v) => setState(() => _siblings = v)),
-              _buildTextField('Mama\'s Village / Mosal (મોસાળ / મોસાળનું ગામ)', 'Enter Mama\'s Village / Mosal...', Icons.holiday_village_outlined, onChanged: (v) => setState(() => _mamasVillage = v)),
               _buildTextField('Native Place (મૂળ વતન / પરગણું)', 'Enter Native Place (મૂળ વતન / પરગણું)', Icons.home_work_outlined, onChanged: (v) => setState(() => _nativePlace = v)),
 
               const SizedBox(height: 24),
@@ -2523,46 +2462,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
-
-          // ID Proof Number Field
-          Text(
-            '$_idProofType Number (ઓળખપત્ર / કાર્ડ નંબર) *',
-            style: const TextStyle(color: Colors.black87, fontSize: 13, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
-          TextFormField(
-            initialValue: _idProofNumber,
-            textCapitalization: TextCapitalization.characters,
-            style: const TextStyle(
-              color: Color(0xFF0F172A),
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-            ),
-            decoration: InputDecoration(
-              hintText: _idProofType.contains('Voter')
-                  ? 'દા.ત. WOF2635298 / ABC1234567 (10-char Voter ID/EPIC No)'
-                  : _idProofType.contains('License')
-                      ? 'દા.ત. GJ01 20200012345 (Driving License No)'
-                      : _idProofType.contains('Ayushman')
-                          ? 'દા.ત. PMJAY-1234567890 / ABHA ID (આયુષ્માન કાર્ડ નંબર)'
-                          : _idProofType.contains('Job')
-                              ? 'દા.ત. GJ-01-001-002/12345 (જોબ કાર્ડ નંબર)'
-                              : _idProofType.contains('Govt')
-                                  ? 'દા.ત. EMP123456 / Service ID (સરકારી કર્મચારી ઓળખપત્ર નંબર)'
-                                  : 'દા.ત. A1234567 (Passport Number)',
-              hintStyle: TextStyle(fontSize: 12, color: Colors.grey.shade400),
-              prefixIcon: const Icon(Icons.numbers_outlined, color: Color(0xFF1E3A8A), size: 20),
-              filled: true,
-              fillColor: Colors.white,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF1E3A8A), width: 1.5)),
-            ),
-            onChanged: (val) => _idProofNumber = val.trim(),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
 
           // One Person One Time Disclaimer
           Container(

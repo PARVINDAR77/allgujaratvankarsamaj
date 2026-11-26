@@ -34,6 +34,8 @@ class ChatRepository {
           'conversationId': data['conversationId']?.toString() ?? conversationId,
           'myProfileId': data['myProfileId']?.toString() ?? '',
           'partnerProfile': data['partnerProfile'],
+          'interestId': data['interestId']?.toString(),
+          'isConnectionActive': data['isConnectionActive'] as bool? ?? true,
           'messages': messages,
         };
       }
@@ -199,6 +201,38 @@ class ChatRepository {
     try {
       await _dio.patch('/interests/$interestId/decline');
       return {'success': true, 'status': 'DECLINED'};
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> cancelConnectionRequest(String interestId) async {
+    try {
+      final res = await _dio.patch('/interests/$interestId/cancel');
+      return {
+        'success': true,
+        'status': 'NONE',
+        'message': res.data?['message'] ?? 'Connection request cancelled successfully',
+      };
+    } on DioException catch (e) {
+      final msg = e.response?.data?['message'] ?? 'Could not cancel request';
+      return {'success': false, 'message': msg.toString()};
+    } catch (e) {
+      return {'success': false, 'message': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> disconnectConnection(String interestId) async {
+    try {
+      final res = await _dio.patch('/interests/$interestId/disconnect');
+      return {
+        'success': true,
+        'status': 'DECLINED',
+        'message': res.data?['message'] ?? 'Connection disconnected successfully',
+      };
+    } on DioException catch (e) {
+      final msg = e.response?.data?['message'] ?? 'Could not disconnect connection';
+      return {'success': false, 'message': msg.toString()};
     } catch (e) {
       return {'success': false, 'message': e.toString()};
     }

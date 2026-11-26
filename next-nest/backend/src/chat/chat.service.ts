@@ -140,10 +140,23 @@ export class ChatService {
       },
     });
 
+    // Check if mutual connection is still accepted and active
+    const activeConnection = await this.prisma.matchInterest.findFirst({
+      where: {
+        OR: [
+          { senderProfileId: myProfileId, receiverProfileId: partnerProfileId },
+          { senderProfileId: partnerProfileId, receiverProfileId: myProfileId },
+        ],
+        status: "ACCEPTED",
+      },
+    });
+
     return {
       conversationId: conv.id,
       myProfileId,
       partnerProfile,
+      interestId: activeConnection ? activeConnection.id : null,
+      isConnectionActive: Boolean(activeConnection),
       messages,
     };
   }
@@ -257,6 +270,23 @@ export class ChatService {
       conversationId = conv.id;
     } else {
       throw new BadRequestException("Either conversationId or receiverProfileId must be provided");
+    }
+
+    // Enforce active connection check: Messaging stops immediately if connection is refused/disconnected
+    const activeConnection = await this.prisma.matchInterest.findFirst({
+      where: {
+        OR: [
+          { senderProfileId: myProfileId, receiverProfileId: targetReceiverId! },
+          { senderProfileId: targetReceiverId!, receiverProfileId: myProfileId },
+        ],
+        status: "ACCEPTED",
+      },
+    });
+
+    if (!activeConnection) {
+      throw new ForbiddenException(
+        "આ સભ્ય સાથેનો સંબંધ રદ થયેલ છે, જેથી વાતચીત બંધ કરવામાં આવી છે (Connection has been refused/disconnected. Messaging has been stopped.)",
+      );
     }
 
     const message = await this.prisma.chatMessage.create({

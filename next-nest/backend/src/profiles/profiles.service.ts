@@ -821,8 +821,12 @@ export class ProfilesService {
       }
     }
 
-    // 3. Clone profile and strip raw user account relations
-    const { user: _, ...sanitized } = profile;
+    // 3. Clone profile and strip raw user account relations and private identity verification proofs
+    const { user: _, verification: __, verificationRequests: ___, ...sanitized } = profile;
+    sanitized.idProofFrontUrl = null;
+    sanitized.idProofBackUrl = null;
+    sanitized.idProofNumber = null;
+    sanitized.idProofType = null;
     if (privacy.govClass && !sanitized.govClass) {
       sanitized.govClass = privacy.govClass;
     }

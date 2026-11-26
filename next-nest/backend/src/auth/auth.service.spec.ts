@@ -184,6 +184,7 @@ describe("AuthService Security & Regression Tests", () => {
         sub: "admin-001",
         email: "superadmin@vankarsamaj.org",
         role: Role.SUPER_ADMIN,
+        permissions: [],
         isVerified: true,
         hasProfile: true,
       });

@@ -14,6 +14,9 @@ import { NotificationsService } from "./notifications.service";
 import { CreateNotificationDto } from "./dto/create-notification.dto";
 import { Public } from "../auth/decorators/public.decorator";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { Permissions } from "../auth/decorators/permissions.decorator";
+import { Permission } from "../auth/constants/permissions";
 
 @ApiTags("Notifications")
 @Controller()
@@ -59,18 +62,27 @@ export class NotificationsController {
     return this.notificationsService.markAllAsRead(req.user.id);
   }
 
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions(Permission.CONTENT_READ)
   @Get("admin/notifications")
   @ApiOperation({ summary: "Get all notifications for admin management" })
   async findAllAdmin() {
     return this.notificationsService.findAllAdmin();
   }
 
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions(Permission.CONTENT_MANAGE)
   @Post("admin/notifications")
   @ApiOperation({ summary: "Broadcast a new notification from admin panel" })
   async create(@Body() dto: CreateNotificationDto) {
     return this.notificationsService.create(dto);
   }
 
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions(Permission.CONTENT_MANAGE)
   @Delete("admin/notifications/:id")
   @ApiOperation({ summary: "Delete a broadcast notification" })
   async remove(@Param("id") id: string) {

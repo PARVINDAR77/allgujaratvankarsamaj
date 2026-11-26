@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../../../../shared/models/chat_models.dart';
+import '../../../match/providers/match_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../widgets/chat_media_bubble.dart';
 
@@ -437,6 +438,61 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
     }
   }
 
+  Future<void> _confirmRefuseConnection(String displayName, String? interestId) async {
+    if (interestId == null || interestId.isEmpty) {
+      _showSnack('આ જોડાણની વિગત મળી નથી.', isError: true);
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.person_remove_rounded, color: Colors.redAccent, size: 26),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text('સંબંધ રદ કરો (Refuse)', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+        content: Text(
+          'શું તમે "$displayName" સાથેનો સંબંધ રદ કરવા માંગો છો?\n\nઆનાથી વાતચીત અને મેસેજિંગ આપમેળે બંધ થઈ જશે.',
+          style: const TextStyle(fontSize: 14, height: 1.4, color: Colors.black87),
+        ),
+        actionsPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('ના (No)'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
+            child: const Text('સંબંધ રદ કરો', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed == true) {
+      final success = await ref.read(matchProvider.notifier).refuseConnection(interestId);
+      if (mounted) {
+        if (success) {
+          ref.read(chatRoomProvider(widget.conversationId).notifier).loadMessages();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('સંબંધ રદ કરવામાં આવ્યો છે. વાતચીત બંધ થઈ ગઈ છે.'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+        } else {
+          _showSnack('સંબંધ રદ થઈ શક્યો નથી, ફરી પ્રયાસ કરો.', isError: true);
+        }
+      }
+    }
+  }
+
   void _showMessageOptions(ChatMessageModel msg, bool isMe) {
     showModalBottomSheet(
       context: context,
@@ -597,9 +653,23 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                 case 'delete':
                   _confirmDeleteConversation(displayName);
                   break;
+                case 'refuse':
+                  _confirmRefuseConnection(displayName, chatState.interestId);
+                  break;
               }
             },
             itemBuilder: (context) => [
+              if (chatState.isConnectionActive && chatState.interestId != null)
+                const PopupMenuItem(
+                  value: 'refuse',
+                  child: Row(
+                    children: [
+                      Icon(Icons.person_remove_rounded, size: 20, color: Colors.redAccent),
+                      SizedBox(width: 10),
+                      Text('સંબંધ રદ કરો (Refuse)', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                ),
               const PopupMenuItem(
                 value: 'clear',
                 child: Row(
@@ -759,152 +829,180 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                         ),
             ),
 
-            // Quick Preset Greeting Chips
-            Container(
-              height: 38,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _quickTemplates.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final text = _quickTemplates[index];
-                  return ActionChip(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    backgroundColor: Colors.white,
-                    side: BorderSide(color: Colors.grey.shade300),
-                    label: Text(text, style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
-                    onPressed: () => _handleSend(text),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 6),
-
-            // Upload progress indicator
-            if (_isUploading)
+            // Connection Cutoff or Messaging Input
+            if (!chatState.isConnectionActive)
               Container(
                 width: double.infinity,
-                color: lightColor,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFEF2F2),
+                  border: Border(top: BorderSide(color: Colors.red.shade200)),
+                ),
                 child: Row(
                   children: [
-                    SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: primaryColor),
+                    Icon(Icons.block_flipped, color: Colors.red.shade700, size: 22),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'આ સભ્ય સાથેનો સંબંધ રદ થયેલ છે. વાતચીત અને મેસેજિંગ આપમેળે બંધ કરેલ છે.',
+                        style: TextStyle(
+                          color: Colors.red.shade800,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ),
-                    const SizedBox(width: 10),
-                    Text(
-                      'ફાઈલ અપલોડ થઈ રહી છે... (Uploading attachment)',
-                      style: TextStyle(fontSize: 12, color: primaryColor, fontWeight: FontWeight.w600),
+                  ],
+                ),
+              )
+            else ...[
+              // Quick Preset Greeting Chips
+              Container(
+                height: 38,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _quickTemplates.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    final text = _quickTemplates[index];
+                    return ActionChip(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      backgroundColor: Colors.white,
+                      side: BorderSide(color: Colors.grey.shade300),
+                      label: Text(text, style: const TextStyle(fontSize: 11.5, color: Colors.black87)),
+                      onPressed: () => _handleSend(text),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 6),
+
+              // Upload progress indicator
+              if (_isUploading)
+                Container(
+                  width: double.infinity,
+                  color: lightColor,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: primaryColor),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'ફાઈલ અપલોડ થઈ રહી છે... (Uploading attachment)',
+                        style: TextStyle(fontSize: 12, color: primaryColor, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+
+              // Message Input Bar
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  border: Border(top: BorderSide(color: Colors.grey.shade200)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.only(left: 14, right: 4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0F2F5),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: const Color(0xFFCBD5E1)),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _textController,
+                                textCapitalization: TextCapitalization.sentences,
+                                minLines: 1,
+                                maxLines: 4,
+                                style: const TextStyle(
+                                  color: Colors.black,
+                                  fontSize: 15.0,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.3,
+                                ),
+                                cursorColor: primaryColor,
+                                decoration: const InputDecoration(
+                                  hintText: 'સંદેશો લખો... (Type a message)',
+                                  hintStyle: TextStyle(fontSize: 13.5, color: Color(0xFF64748B)),
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  filled: false,
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.symmetric(vertical: 10),
+                                ),
+                                onSubmitted: (_) => _handleSend(),
+                              ),
+                            ),
+                            // Attachment Icon: Paperclip for PDF, Photo, Video
+                            IconButton(
+                              tooltip: 'ફાઈલ અથવા PDF જોડો (Attach PDF or File)',
+                              icon: Icon(
+                                Icons.attach_file_rounded,
+                                color: _isUploading ? Colors.grey : const Color(0xFF475569),
+                                size: 22,
+                              ),
+                              onPressed: _isUploading ? null : () => _showAttachmentSheet(primaryColor),
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                            ),
+                            // Quick Camera/Photo Icon
+                            IconButton(
+                              tooltip: 'ફોટો મોકલો (Send Photo)',
+                              icon: Icon(
+                                Icons.camera_alt_rounded,
+                                color: _isUploading ? Colors.grey : const Color(0xFF475569),
+                                size: 22,
+                              ),
+                              onPressed: _isUploading ? null : () => _pickImage(ImageSource.gallery),
+                              visualDensity: VisualDensity.compact,
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: primaryColor,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: primaryColor.withValues(alpha: 0.35),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: IconButton(
+                        icon: _isSending
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
+                        onPressed: _isSending ? null : () => _handleSend(),
+                      ),
                     ),
                   ],
                 ),
               ),
-
-            // Message Input Bar
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: Colors.grey.shade200)),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.only(left: 14, right: 4),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF0F2F5),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: const Color(0xFFCBD5E1)),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _textController,
-                              textCapitalization: TextCapitalization.sentences,
-                              minLines: 1,
-                              maxLines: 4,
-                              style: const TextStyle(
-                                color: Colors.black,
-                                fontSize: 15.0,
-                                fontWeight: FontWeight.w500,
-                                height: 1.3,
-                              ),
-                              cursorColor: primaryColor,
-                              decoration: const InputDecoration(
-                                hintText: 'સંદેશો લખો... (Type a message)',
-                                hintStyle: TextStyle(fontSize: 13.5, color: Color(0xFF64748B)),
-                                border: InputBorder.none,
-                                enabledBorder: InputBorder.none,
-                                focusedBorder: InputBorder.none,
-                                filled: false,
-                                isDense: true,
-                                contentPadding: EdgeInsets.symmetric(vertical: 10),
-                              ),
-                              onSubmitted: (_) => _handleSend(),
-                            ),
-                          ),
-                          // Attachment Icon: Paperclip for PDF, Photo, Video
-                          IconButton(
-                            tooltip: 'ફાઈલ અથવા PDF જોડો (Attach PDF or File)',
-                            icon: Icon(
-                              Icons.attach_file_rounded,
-                              color: _isUploading ? Colors.grey : const Color(0xFF475569),
-                              size: 22,
-                            ),
-                            onPressed: _isUploading ? null : () => _showAttachmentSheet(primaryColor),
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                          ),
-                          // Quick Camera/Photo Icon
-                          IconButton(
-                            tooltip: 'ફોટો મોકલો (Send Photo)',
-                            icon: Icon(
-                              Icons.camera_alt_rounded,
-                              color: _isUploading ? Colors.grey : const Color(0xFF475569),
-                              size: 22,
-                            ),
-                            onPressed: _isUploading ? null : () => _pickImage(ImageSource.gallery),
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    decoration: BoxDecoration(
-                      color: primaryColor,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: primaryColor.withValues(alpha: 0.35),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: IconButton(
-                      icon: _isSending
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                            )
-                          : const Icon(Icons.send_rounded, color: Colors.white, size: 20),
-                      onPressed: _isSending ? null : () => _handleSend(),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            ],
           ],
         ),
       ),

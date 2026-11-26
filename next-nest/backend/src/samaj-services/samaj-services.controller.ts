@@ -7,10 +7,15 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { SamajServicesService } from "./samaj-services.service";
 import { Public } from "../auth/decorators/public.decorator";
+import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { PermissionsGuard } from "../auth/guards/permissions.guard";
+import { Permissions } from "../auth/decorators/permissions.decorator";
+import { Permission } from "../auth/constants/permissions";
 import { CreateServicePersonDto } from "./dto/create-service-person.dto";
 import { UpdateServicePersonDto } from "./dto/update-service-person.dto";
 
@@ -35,10 +40,12 @@ export class SamajServicesController {
     return this.samajServicesService.getPublicServices(search, category);
   }
 
-  @Public()
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions(Permission.CONTENT_MANAGE)
   @Get("samaj-services/maintenance/fix-database")
   @ApiOperation({
-    summary: "Public maintenance endpoint to permanently repair Samaj Services database records",
+    summary: "Protected maintenance endpoint to permanently repair Samaj Services database records",
   })
   async fixDatabase() {
     return this.samajServicesService.fixDatabaseRecords();
@@ -98,6 +105,8 @@ export class SamajServicesController {
   // ==========================================
 
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions(Permission.CONTENT_READ)
   @Get("admin/samaj-services")
   @ApiOperation({
     summary: "Get all Samaj Services for Admin Panel management",
@@ -107,6 +116,8 @@ export class SamajServicesController {
   }
 
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions(Permission.CONTENT_MANAGE)
   @Post("admin/samaj-services")
   @ApiOperation({ summary: "Create a new Samaj Service from Admin Panel" })
   async createService(@Body() body: any) {
@@ -114,6 +125,8 @@ export class SamajServicesController {
   }
 
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions(Permission.CONTENT_MANAGE)
   @Patch("admin/samaj-services/:id")
   @ApiOperation({
     summary: "Update Samaj Service details or status from Admin Panel",
@@ -123,6 +136,8 @@ export class SamajServicesController {
   }
 
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions(Permission.CONTENT_MANAGE)
   @Delete("admin/samaj-services/:id")
   @ApiOperation({ summary: "Delete Samaj Service from Admin Panel" })
   async deleteService(@Param("id") id: string) {
@@ -130,6 +145,8 @@ export class SamajServicesController {
   }
 
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions(Permission.CONTENT_READ)
   @Get("admin/samaj-services/persons")
   @ApiOperation({
     summary: "Get all service persons for Admin Panel management",
@@ -147,6 +164,8 @@ export class SamajServicesController {
   }
 
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions(Permission.CONTENT_MANAGE)
   @Post("admin/samaj-services/persons")
   @ApiOperation({ summary: "Create a new service person from Admin Panel" })
   async createServicePerson(@Body() dto: CreateServicePersonDto) {
@@ -154,6 +173,8 @@ export class SamajServicesController {
   }
 
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions(Permission.CONTENT_MANAGE)
   @Patch("admin/samaj-services/persons/:id")
   @ApiOperation({ summary: "Update service person details from Admin Panel" })
   async updateServicePerson(
@@ -164,6 +185,8 @@ export class SamajServicesController {
   }
 
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @Permissions(Permission.CONTENT_MANAGE)
   @Delete("admin/samaj-services/persons/:id")
   @ApiOperation({ summary: "Delete service person from Admin Panel" })
   async deleteServicePerson(@Param("id") id: string) {

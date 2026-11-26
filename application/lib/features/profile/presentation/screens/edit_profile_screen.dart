@@ -986,25 +986,13 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 keyboardType: TextInputType.emailAddress,
                 onChanged: (v) => setState(() => _emailAddress = v),
               ),
-              _buildTextField(
-                'WhatsApp / Alt Phone (વોટ્સએપ નંબર - 10 અંક)',
-                'Enter 10-digit WhatsApp / Alt Phone...',
-                Icons.chat_bubble_outline,
-                initialValue: _whatsappNumber ?? profile.altPhone,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-                onChanged: (v) => _whatsappNumber = v,
-              ),
 
               const SizedBox(height: 24),
               // Location & Address Section
               _buildSectionHeader(Icons.location_on_outlined, 'Location & Address (રહેઠાણનું સરનામું)'),
               const SizedBox(height: 16),
               _buildTextField('Flat / House / Building Name & No. (મકાન / બિલ્ડિંગ નંબર)', 'Enter Flat / House / Building Name & No...', Icons.domain, initialValue: _houseNumber ?? profile.addressLine, onChanged: (v) => _houseNumber = v),
-              _buildTextField('Area / Society / Landmark (સોસાયટી / વિસ્તાર / લેન્ડમાર્ક)', 'Enter Area / Society / Landmark...', Icons.explore_outlined, initialValue: _area, onChanged: (v) => _area = v),
+              _buildTextField('Village / City (ગામ / શહેર)', 'Enter Village / City (ગામ અથવા શહેરનું નામ)...', Icons.location_city_outlined, initialValue: _area, onChanged: (v) => _area = v),
               _buildTextField('City / Taluka (શહેર / તાલુકો) *', 'Enter City / Taluka (શહેર / તાલુકો)', Icons.location_city, initialValue: _city ?? profile.taluka, onChanged: (v) => _city = v),
               _buildTextField('District & State (જિલ્લો અને રાજ્ય) *', 'Enter District & State (જિલ્લો અને રાજ્ય)', Icons.map_outlined, initialValue: _district ?? profile.district, onChanged: (v) => _district = v),
               _buildDropdownField(
@@ -1035,18 +1023,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                   onChanged: (v) => setState(() => _abroadCountry = v),
                 ),
               _buildTextField('Country (દેશ) *', 'Enter Country (દેશ)', Icons.public, initialValue: _country ?? profile.country, onChanged: (v) => _country = v),
-              _buildTextField(
-                'Pincode / Zip Code (પીનકોડ - 6 અંક)',
-                'Enter 6-digit Pincode',
-                Icons.markunread_mailbox_outlined,
-                initialValue: _pincode ?? profile.pincode,
-                keyboardType: TextInputType.number,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
-                ],
-                onChanged: (v) => _pincode = v,
-              ),
 
               const SizedBox(height: 24),
               // Career & Employment Details Section
@@ -1313,8 +1289,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 ],
                 onChanged: (v) => _fatherContact = v,
               ),
-              _buildTextField('Mother\'s Name (માતાનું નામ) (મરજિયાત / Optional)', 'Enter Mother\'s Name (જો ઉપલબ્ધ હોય તો)...', Icons.face_3_outlined, initialValue: _motherName ?? profile.motherName, onChanged: (v) => _motherName = v),
-              _buildTextField('Mother\'s Occupation (માતાનો વ્યવસાય)', 'Enter Mother\'s Occupation (માતાનો વ્યવસાય)', Icons.work_outline, initialValue: _motherOccupation ?? profile.motherOccupation, onChanged: (v) => _motherOccupation = v),
               _buildTextField(
                 'Guardian Contact Number (વાલીનો સંપર્ક નંબર - 10 અંક)',
                 'Enter 10-digit Guardian Contact Number...',
@@ -1327,8 +1301,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 ],
                 onChanged: (v) => _guardianContact = v,
               ),
-              _buildSiblingsSection(),
-              _buildTextField('Mama\'s Village / Mosal (મોસાળ / મોસાળનું ગામ)', 'Enter Mama\'s Village / Mosal...', Icons.holiday_village_outlined, initialValue: _mamasVillage ?? profile.mamasVillage, onChanged: (v) => _mamasVillage = v),
               _buildTextField('Native Place (મૂળ વતન / પરગણું)', 'Enter Native Place (મૂળ વતન / પરગણું)', Icons.home_work_outlined, initialValue: _nativePlace ?? (profile.nativePlace ?? profile.pargana), onChanged: (v) => _nativePlace = v),
 
               const SizedBox(height: 24),
@@ -1395,26 +1367,16 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     if (_govClass != 'Select Officer / Employee Class') updateData['govClass'] = _govClass;
                     if (_workDistrict != 'Select Work District') updateData['workDistrict'] = _workDistrict;
                     if (_country != null) updateData['country'] = _country;
-                    if (_houseNumber != null) updateData['addressLine'] = _houseNumber;
-                    if (_pincode != null) updateData['pincode'] = _pincode;
+                    if (_houseNumber != null || _area != null) {
+                      final fullAddress = [_houseNumber?.trim(), _area?.trim()].where((s) => s != null && s.isNotEmpty).join(', ');
+                      if (fullAddress.isNotEmpty) updateData['addressLine'] = fullAddress;
+                    }
                     if (_mobileNumber != null) updateData['contactPhone'] = _mobileNumber;
-                    if (_whatsappNumber != null) updateData['altPhone'] = _whatsappNumber;
                     if (_emailAddress != null) updateData['contactEmail'] = _emailAddress;
                     if (_fatherName != null) updateData['fatherName'] = _fatherName;
                     if (_fatherOccupation != null) updateData['fatherOccupation'] = _fatherOccupation;
                     if (_fatherContact != null) updateData['fatherContact'] = _fatherContact;
-                    if (_motherName != null) updateData['motherName'] = _motherName;
-                    if (_motherOccupation != null) updateData['motherOccupation'] = _motherOccupation;
                     if (_guardianContact != null) updateData['guardianContact'] = _guardianContact;
-                    final siblingPayload = jsonEncode({
-                      'bm': _brothersMarried,
-                      'bu': _brothersUnmarried,
-                      'sm': _sistersMarried,
-                      'su': _sistersUnmarried,
-                      'details': _siblingDetails.trim(),
-                    });
-                    updateData['siblings'] = siblingPayload;
-                    if (_mamasVillage != null) updateData['mamasVillage'] = _mamasVillage;
                     updateData['isPhysicallyDisabled'] = _isPhysicallyDisabled;
                     if (_pwbdCategory != null) updateData['pwbdCategory'] = _pwbdCategory;
                     updateData['isAbroad'] = _isAbroad;
@@ -1553,10 +1515,8 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     
                     final effectiveMobile = (_mobileNumber ?? profile.contactPhone ?? '').trim();
                     final effectiveEmail = (_emailAddress ?? profile.contactEmail ?? '').trim();
-                    final effectiveAltPhone = (_whatsappNumber ?? profile.altPhone ?? '').trim();
                     final effectiveFatherPhone = (_fatherContact ?? profile.fatherContact ?? '').trim();
                     final effectiveGuardianPhone = (_guardianContact ?? profile.guardianContact ?? '').trim();
-                    final effectivePincode = (_pincode ?? profile.pincode ?? '').trim();
 
                     if (effectiveMobile.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(effectiveMobile)) {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -1578,16 +1538,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       return;
                     }
 
-                    if (effectiveAltPhone.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(effectiveAltPhone)) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('વોટ્સએપ / વૈકલ્પિક મોબાઇલ નંબર માન્ય 10 અંકનો હોવો જોઈએ (WhatsApp/Alt phone must be 10 digits starting with 6-9)'),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                      return;
-                    }
-
                     if (effectiveFatherPhone.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(effectiveFatherPhone)) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -1602,16 +1552,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text('વાલીનો સંપર્ક નંબર માન્ય 10 અંકનો હોવો જોઈએ (Guardian contact must be 10 digits starting with 6-9)'),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                      return;
-                    }
-
-                    if (effectivePincode.isNotEmpty && !RegExp(r'^\d{6}$').hasMatch(effectivePincode)) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('પીનકોડ બરાબર 6 અંકનો હોવો જોઈએ (Pincode must be exactly 6 digits)'),
                           backgroundColor: Colors.red,
                         ),
                       );
@@ -2754,46 +2694,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
-
-          // ID Proof Number Field
-          Text(
-            '$_idProofType Number (ઓળખપત્ર / કાર્ડ નંબર) *',
-            style: const TextStyle(color: Colors.black87, fontSize: 13, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 6),
-          TextFormField(
-            initialValue: _idProofNumber,
-            textCapitalization: TextCapitalization.characters,
-            style: const TextStyle(
-              color: Color(0xFF0F172A),
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-            ),
-            decoration: InputDecoration(
-              hintText: _idProofType.contains('Voter')
-                  ? 'દા.ત. WOF2635298 / ABC1234567 (10-char Voter ID/EPIC No)'
-                  : _idProofType.contains('License')
-                      ? 'દા.ત. GJ01 20200012345 (Driving License No)'
-                      : _idProofType.contains('Ayushman')
-                          ? 'દા.ત. PMJAY-1234567890 / ABHA ID (આયુષ્માન કાર્ડ નંબર)'
-                          : _idProofType.contains('Job')
-                              ? 'દા.ત. GJ-01-001-002/12345 (જોબ કાર્ડ નંબર)'
-                              : _idProofType.contains('Govt')
-                                  ? 'દા.ત. EMP123456 / Service ID (સરકારી કર્મચારી ઓળખપત્ર નંબર)'
-                                  : 'દા.ત. A1234567 (Passport Number)',
-              hintStyle: TextStyle(fontSize: 12, color: Colors.grey.shade400),
-              prefixIcon: const Icon(Icons.numbers_outlined, color: Color(0xFF1E3A8A), size: 20),
-              filled: true,
-              fillColor: Colors.white,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: Colors.grey.shade300)),
-              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF1E3A8A), width: 1.5)),
-            ),
-            onChanged: (val) => _idProofNumber = val.trim(),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
 
           // One Person One Time Disclaimer
           Container(

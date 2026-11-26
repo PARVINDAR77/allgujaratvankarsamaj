@@ -74,6 +74,8 @@ class ChatRoomState {
   final String conversationId;
   final String myProfileId;
   final Map<String, dynamic>? partnerProfile;
+  final String? interestId;
+  final bool isConnectionActive;
   final List<ChatMessageModel> messages;
   final String? error;
 
@@ -82,6 +84,8 @@ class ChatRoomState {
     required this.conversationId,
     this.myProfileId = '',
     this.partnerProfile,
+    this.interestId,
+    this.isConnectionActive = true,
     this.messages = const [],
     this.error,
   });
@@ -91,6 +95,8 @@ class ChatRoomState {
     String? conversationId,
     String? myProfileId,
     Map<String, dynamic>? partnerProfile,
+    String? interestId,
+    bool? isConnectionActive,
     List<ChatMessageModel>? messages,
     String? error,
   }) {
@@ -99,6 +105,8 @@ class ChatRoomState {
       conversationId: conversationId ?? this.conversationId,
       myProfileId: myProfileId ?? this.myProfileId,
       partnerProfile: partnerProfile ?? this.partnerProfile,
+      interestId: interestId ?? this.interestId,
+      isConnectionActive: isConnectionActive ?? this.isConnectionActive,
       messages: messages ?? this.messages,
       error: error,
     );
@@ -130,6 +138,8 @@ class ChatRoomNotifier extends StateNotifier<ChatRoomState> {
         isLoading: false,
         myProfileId: res['myProfileId']?.toString() ?? state.myProfileId,
         partnerProfile: res['partnerProfile'] as Map<String, dynamic>? ?? state.partnerProfile,
+        interestId: res['interestId']?.toString() ?? state.interestId,
+        isConnectionActive: res['isConnectionActive'] as bool? ?? true,
         messages: rawMessages,
       );
     } catch (e) {

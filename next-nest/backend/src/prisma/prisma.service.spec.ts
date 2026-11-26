@@ -58,7 +58,7 @@ describe("PrismaService (Startup & Schema Auto-Migration Optimization)", () => {
   });
 
   describe("isSchemaComplete metadata probe", () => {
-    it("MUST return true when all 6 required runtime tables and 5 supplementary columns exist", async () => {
+    it("MUST return true when all 6 required runtime tables and 6 supplementary columns exist", async () => {
       jest.spyOn(service as any, "$queryRawUnsafe").mockImplementation((async (sql: string) => {
         if (sql.includes("information_schema.tables")) {
           return [
@@ -77,6 +77,7 @@ describe("PrismaService (Startup & Schema Auto-Migration Optimization)", () => {
             { table_name: "matrimonial_profiles", column_name: "show_in_matrimony" },
             { table_name: "users", column_name: "is_email_verified" },
             { table_name: "users", column_name: "is_phone_verified" },
+            { table_name: "users", column_name: "permissions" },
           ];
         }
         return [];
@@ -133,7 +134,7 @@ describe("PrismaService (Startup & Schema Auto-Migration Optimization)", () => {
   });
 
   describe("syncSchemaWithLock connection-pinned DDL execution", () => {
-    it("MUST pin execution to dedicated transaction, acquire advisory lock, execute 15 DDLs, and release lock", async () => {
+    it("MUST pin execution to dedicated transaction, acquire advisory lock, execute 16 DDLs, and release lock", async () => {
       const queryRawSpy = jest.spyOn(service as any, "$queryRawUnsafe").mockImplementation((async (sql: string) => {
         if (sql.includes("GET_LOCK")) {
           return [{ lock_acquired: 1 }];
@@ -156,8 +157,8 @@ describe("PrismaService (Startup & Schema Auto-Migration Optimization)", () => {
         expect.stringContaining("GET_LOCK('vankar_schema_sync_lock', 5)"),
       );
 
-      // Verify exactly 15 DDL statements executed on the pinned connection
-      expect(executeRawSpy).toHaveBeenCalledTimes(15);
+      // Verify exactly 16 DDL statements executed on the pinned connection
+      expect(executeRawSpy).toHaveBeenCalledTimes(16);
       expect(executeRawSpy).toHaveBeenCalledWith(
         expect.stringContaining("CREATE TABLE IF NOT EXISTS `section_view_counts`"),
       );
@@ -168,13 +169,13 @@ describe("PrismaService (Startup & Schema Auto-Migration Optimization)", () => {
         expect.stringContaining("CREATE TABLE IF NOT EXISTS `samaj_service_persons`"),
       );
       expect(executeRawSpy).toHaveBeenCalledWith(
-        expect.stringContaining("ALTER TABLE `samaj_service_persons` ADD COLUMN IF NOT EXISTS `user_id`"),
+        expect.stringContaining("ALTER TABLE `samaj_service_persons` ADD COLUMN `user_id`"),
       );
       expect(executeRawSpy).toHaveBeenCalledWith(
-        expect.stringContaining("ALTER TABLE `verification_requests` ADD COLUMN IF NOT EXISTS `document_back_url`"),
+        expect.stringContaining("ALTER TABLE `verification_requests` ADD COLUMN `document_back_url`"),
       );
       expect(executeRawSpy).toHaveBeenCalledWith(
-        expect.stringContaining("ALTER TABLE `matrimonial_profiles` ADD COLUMN IF NOT EXISTS `show_in_matrimony`"),
+        expect.stringContaining("ALTER TABLE `matrimonial_profiles` ADD COLUMN `show_in_matrimony`"),
       );
       expect(executeRawSpy).toHaveBeenCalledWith(
         expect.stringContaining("CREATE TABLE IF NOT EXISTS `system_notifications`"),

@@ -62,6 +62,20 @@ export class InterestsController {
     return this.interestsService.declineInterest(req.user.id, interestId);
   }
 
+  @Patch(":id/cancel")
+  @ApiOperation({ summary: "Cancel a pending sent interest" })
+  @ApiResponse({ status: 200, description: "Interest cancelled" })
+  async cancelInterest(@Request() req: any, @Param("id") interestId: string) {
+    return this.interestsService.cancelInterest(req.user.id, interestId);
+  }
+
+  @Patch(":id/disconnect")
+  @ApiOperation({ summary: "Refuse / disconnect an accepted connection" })
+  @ApiResponse({ status: 200, description: "Connection disconnected" })
+  async disconnectInterest(@Request() req: any, @Param("id") interestId: string) {
+    return this.interestsService.disconnectInterest(req.user.id, interestId);
+  }
+
   @Get("sent")
   @ApiOperation({ summary: "Get all interests sent by the user" })
   @ApiResponse({ status: 200, description: "List of sent interests" })

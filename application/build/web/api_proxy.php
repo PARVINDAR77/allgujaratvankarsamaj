@@ -141,6 +141,20 @@ ensure_direct_schema_sync($project_dir);
 $cleanPath = parse_url($uri, PHP_URL_PATH) ?? $uri;
 if (preg_match('#^/(?:api/v1/)?uploads/([a-zA-Z0-9_\-\.]+)$#i', $cleanPath, $uploadMatch)) {
     $requestedFilename = basename($uploadMatch[1]);
+    $lowerFilename = strtolower($requestedFilename);
+
+    // Security Hardening: Prohibit unauthenticated static delivery of identity documents and private KYC files
+    if (preg_match('/^(?:idproof|id_proof|doc_|verification_|kyc_|proof_)/i', $lowerFilename)) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'statusCode' => 403,
+            'error' => 'Forbidden',
+            'message' => 'Direct unauthenticated static access to identity and verification documents is strictly forbidden.'
+        ]);
+        exit;
+    }
+
     $possibleUploadDirs = [
         '/home/u796269890/domains/allgujaratvankarsamaj.com/uploads',
         $project_dir . '/uploads',
@@ -163,13 +177,12 @@ if (preg_match('#^/(?:api/v1/)?uploads/([a-zA-Z0-9_\-\.]+)$#i', $cleanPath, $upl
                 'jpeg' => 'image/jpeg',
                 'png'  => 'image/png',
                 'webp' => 'image/webp',
-                'gif'  => 'image/gif',
-                'svg'  => 'image/svg+xml',
-                'pdf'  => 'application/pdf',
-                'mp4'  => 'video/mp4',
-                'webm' => 'video/webm'
+                'gif'  => 'image/gif'
             ];
-            $cType = $mimeMap[$ext] ?? 'application/octet-stream';
+            if (!isset($mimeMap[$ext])) {
+                break; // Disallow non-public static documents (.pdf, .doc, etc.) from direct unauthenticated stream
+            }
+            $cType = $mimeMap[$ext];
             header("Content-Type: $cType");
             header("Content-Length: " . filesize($fullPath));
             header("Cache-Control: public, max-age=86400, stale-while-revalidate=604800");

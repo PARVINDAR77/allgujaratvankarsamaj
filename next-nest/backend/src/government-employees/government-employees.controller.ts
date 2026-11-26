@@ -113,19 +113,22 @@ export class GovernmentEmployeesController {
   // ADMIN PANEL MANAGED ENDPOINTS
   // ==========================================
 
-  @Get("admin/government-employees/stats")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Get("admin/government-employees/stats")
   @ApiOperation({
     summary: "Get Admin dashboard government employee statistics",
   })
-  getAdminStats() {
+  getAdminStats(@Req() req: any) {
+    if (req.user?.role !== Role.ADMIN && req.user?.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException("Administrative access required");
+    }
     return this.govtEmployeesService.getAdminStats();
   }
 
-  @Get("admin/government-employees")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Get("admin/government-employees")
   @ApiOperation({
     summary: "Get all government employee profiles for Admin review",
   })
@@ -148,9 +151,9 @@ export class GovernmentEmployeesController {
     );
   }
 
-  @Post("admin/government-employees/sync")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Post("admin/government-employees/sync")
   @ApiOperation({
     summary: "Explicitly trigger background government employee synchronization",
   })
@@ -161,9 +164,9 @@ export class GovernmentEmployeesController {
     return this.govtEmployeesService.triggerAdminSync();
   }
 
-  @Get("admin/government-employees/sync-status")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Get("admin/government-employees/sync-status")
   @ApiOperation({
     summary: "Check observable status of government employee synchronization",
   })
@@ -174,9 +177,9 @@ export class GovernmentEmployeesController {
     return this.govtEmployeesService.getSyncStatus();
   }
 
-  @Patch("admin/government-employees/:id/verify")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Patch("admin/government-employees/:id/verify")
   @ApiOperation({
     summary: "Approve or Reject government employment verification",
   })
@@ -188,9 +191,9 @@ export class GovernmentEmployeesController {
     return this.govtEmployeesService.verifyGovtEmployee(id, dto, req.user.id);
   }
 
-  @Patch("admin/government-employees/:id/feature")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Patch("admin/government-employees/:id/feature")
   @ApiOperation({ summary: "Set government employment featured status" })
   setFeatured(
     @Req() req: any,
@@ -204,9 +207,9 @@ export class GovernmentEmployeesController {
     );
   }
 
-  @Patch("admin/government-employees/:id/status")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Patch("admin/government-employees/:id/status")
   @ApiOperation({ summary: "Set government employment active status" })
   setStatus(
     @Req() req: any,
@@ -221,53 +224,71 @@ export class GovernmentEmployeesController {
   }
 
   // Admin Master Data CRUD
-  @Post("admin/government-departments")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Post("admin/government-departments")
   createDepartment(@Req() req: any, @Body() dto: CreateDepartmentDto) {
+    if (req.user?.role !== Role.ADMIN && req.user?.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException("Administrative access required");
+    }
     return this.govtEmployeesService.createDepartment(dto, req.user.id);
   }
 
-  @Patch("admin/government-departments/:id")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Patch("admin/government-departments/:id")
   updateDepartment(
     @Req() req: any,
     @Param("id") id: string,
     @Body() dto: Partial<CreateDepartmentDto>,
   ) {
+    if (req.user?.role !== Role.ADMIN && req.user?.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException("Administrative access required");
+    }
     return this.govtEmployeesService.updateDepartment(id, dto, req.user.id);
   }
 
-  @Delete("admin/government-departments/:id")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Delete("admin/government-departments/:id")
   deleteDepartment(@Req() req: any, @Param("id") id: string) {
+    if (req.user?.role !== Role.ADMIN && req.user?.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException("Administrative access required");
+    }
     return this.govtEmployeesService.softDeleteDepartment(id, req.user.id);
   }
 
-  @Post("admin/government-designations")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Post("admin/government-designations")
   createDesignation(@Req() req: any, @Body() dto: CreateDesignationDto) {
+    if (req.user?.role !== Role.ADMIN && req.user?.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException("Administrative access required");
+    }
     return this.govtEmployeesService.createDesignation(dto, req.user.id);
   }
 
-  @Patch("admin/government-designations/:id")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Patch("admin/government-designations/:id")
   updateDesignation(
     @Req() req: any,
     @Param("id") id: string,
     @Body() dto: Partial<CreateDesignationDto>,
   ) {
+    if (req.user?.role !== Role.ADMIN && req.user?.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException("Administrative access required");
+    }
     return this.govtEmployeesService.updateDesignation(id, dto, req.user.id);
   }
 
-  @Delete("admin/government-designations/:id")
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Delete("admin/government-designations/:id")
   deleteDesignation(@Req() req: any, @Param("id") id: string) {
+    if (req.user?.role !== Role.ADMIN && req.user?.role !== Role.SUPER_ADMIN) {
+      throw new ForbiddenException("Administrative access required");
+    }
     return this.govtEmployeesService.softDeleteDesignation(id, req.user.id);
   }
 }

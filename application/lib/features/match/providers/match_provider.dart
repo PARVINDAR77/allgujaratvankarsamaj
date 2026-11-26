@@ -230,6 +230,24 @@ class MatchNotifier extends StateNotifier<MatchState> {
     return false;
   }
 
+  Future<bool> cancelSentRequest(String interestId) async {
+    final res = await _chatRepo.cancelConnectionRequest(interestId);
+    if (res['success'] == true) {
+      await loadAll(silent: true);
+      return true;
+    }
+    return false;
+  }
+
+  Future<bool> refuseConnection(String interestId) async {
+    final res = await _chatRepo.disconnectConnection(interestId);
+    if (res['success'] == true) {
+      await loadAll(silent: true);
+      return true;
+    }
+    return false;
+  }
+
   Future<Map<String, dynamic>> sendInterest(String targetProfileId) async {
     final res = await _chatRepo.sendConnectionRequest(targetProfileId);
     if (res['success'] == true) {

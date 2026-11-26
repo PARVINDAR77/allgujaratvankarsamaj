@@ -104,6 +104,56 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
     }
   }
 
+  Future<void> _cancelSentRequest(String interestId, String name) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('વિનંતી પાછી ખેંચો (Cancel Request)'),
+        content: Text('શું તમે $name ને મોકલેલી કનેક્શન વિનંતી પાછી ખેંચવા માંગો છો?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ના (No)')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('હા, પાછી ખેંચો', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    final ok = await ref.read(matchProvider.notifier).cancelSentRequest(interestId);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ok ? 'વિનંતી પાછી ખેંચાઈ ગઈ છે.' : 'વિનંતી કેન્સલ થઈ શકી નથી.')),
+      );
+    }
+  }
+
+  Future<void> _refuseMutualConnection(String interestId, String name) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('સંબંધ રદ કરો (Refuse Connection)'),
+        content: Text('શું તમે $name સાથેનો સંબંધ રદ કરવા માંગો છો? આનાથી ચેટ અને વાતચીત બંધ થઈ જશે.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ના (No)')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('સંબંધ રદ કરો', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    final ok = await ref.read(matchProvider.notifier).refuseConnection(interestId);
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(ok ? 'સંબંધ રદ કરવામાં આવ્યો છે. ચેટિંગ બંધ કરેલ છે.' : 'સંબંધ રદ થઈ શક્યો નથી.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final matchState = ref.watch(matchProvider);
@@ -1194,6 +1244,19 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: () => _refuseMutualConnection(item.id, p.fullName),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  side: BorderSide(color: Colors.red.shade300),
+                ),
+                child: Text(
+                  'સંબંધ રદ કરો',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: Colors.red.shade700),
+                ),
+              ),
             ],
           ),
         ],
@@ -1505,6 +1568,31 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       elevation: 1,
                     ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton(
+                  onPressed: () => _refuseMutualConnection(item.id, p.fullName),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    side: BorderSide(color: Colors.red.shade300),
+                  ),
+                  child: Text(
+                    'સંબંધ રદ કરો',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: Colors.red.shade700),
+                  ),
+                ),
+              ] else ...[
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () => _cancelSentRequest(item.id, p.fullName),
+                  icon: const Icon(Icons.cancel_outlined, size: 14, color: Color(0xFF64748B)),
+                  label: const Text('પાછી ખેંચો', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: Color(0xFF64748B))),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                    side: BorderSide(color: Colors.grey.shade400),
                   ),
                 ),
               ],
@@ -2338,6 +2426,19 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                       ),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: () => _refuseMutualConnection(item.id, p.fullName),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                      side: BorderSide(color: Colors.red.shade300),
+                    ),
+                    child: Text(
+                      'સંબંધ રદ',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.red.shade700),
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -2555,6 +2656,31 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           elevation: 1,
                         ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: () => _refuseMutualConnection(item.id, p.fullName),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        side: BorderSide(color: Colors.red.shade300),
+                      ),
+                      child: Text(
+                        'સંબંધ રદ',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.red.shade700),
+                      ),
+                    ),
+                  ] else ...[
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      onPressed: () => _cancelSentRequest(item.id, p.fullName),
+                      icon: const Icon(Icons.cancel_outlined, size: 14, color: Color(0xFF64748B)),
+                      label: const Text('પાછી ખેંચો', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF64748B))),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        side: BorderSide(color: Colors.grey.shade400),
                       ),
                     ),
                   ],

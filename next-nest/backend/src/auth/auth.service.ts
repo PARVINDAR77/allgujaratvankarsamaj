@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   Logger,
   NotFoundException,
@@ -25,6 +27,9 @@ import {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  private readonly loginAttempts = new Map<string, { count: number; lockedUntil?: number }>();
+  private readonly MAX_LOGIN_ATTEMPTS = 5;
+  private readonly LOGIN_LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes lockout
 
   constructor(
     private readonly usersService: UsersService,
@@ -122,6 +127,36 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
+    const targetKey = (dto.phone || dto.email || "").trim().toLowerCase();
+    if (targetKey) {
+      const attempt = this.loginAttempts.get(targetKey);
+      if (attempt?.lockedUntil) {
+        if (Date.now() < attempt.lockedUntil) {
+          const remainingMinutes = Math.ceil((attempt.lockedUntil - Date.now()) / 60000);
+          throw new HttpException(
+            {
+              statusCode: HttpStatus.TOO_MANY_REQUESTS,
+              error: "Too Many Requests",
+              message: `વધુ પડતા અમાન્ય લોગિન પ્રયાસોના કારણે એકાઉન્ટ થોડા સમય માટે લોક થયેલ છે. કૃપા કરીને ${remainingMinutes} મિનિટ પછી ફરી પ્રયાસ કરો. (Account temporarily locked due to multiple failed login attempts. Please try again in ${remainingMinutes} minutes.)`,
+            },
+            HttpStatus.TOO_MANY_REQUESTS,
+          );
+        } else {
+          this.loginAttempts.delete(targetKey);
+        }
+      }
+    }
+
+    const recordFailedAttempt = () => {
+      if (!targetKey) return;
+      const current = this.loginAttempts.get(targetKey) || { count: 0 };
+      current.count += 1;
+      if (current.count >= this.MAX_LOGIN_ATTEMPTS) {
+        current.lockedUntil = Date.now() + this.LOGIN_LOCKOUT_MS;
+      }
+      this.loginAttempts.set(targetKey, current);
+    };
+
     let user = dto.phone
       ? await this.usersService.findByPhone(dto.phone)
       : null;
@@ -130,6 +165,7 @@ export class AuthService {
     }
 
     if (!user) {
+      recordFailedAttempt();
       throw new UnauthorizedException(
         "અમાન્ય ઓળખપત્ર (Invalid email/phone or password)",
       );
@@ -140,9 +176,15 @@ export class AuthService {
       user.passwordHash,
     );
     if (!isPasswordValid) {
+      recordFailedAttempt();
       throw new UnauthorizedException(
         "અમાન્ય ઓળખપત્ર (Invalid email/phone or password)",
       );
+    }
+
+    // Login successful: reset failed attempt counter
+    if (targetKey) {
+      this.loginAttempts.delete(targetKey);
     }
 
     if (user.status !== "ACTIVE") {

@@ -1459,45 +1459,84 @@ class _CandidateProfileDetailScreenState
 
   Widget _buildConnectionButton(BuildContext context, ProfileModel profile, ConnectionStatusResponse status) {
     if (status.status == 'ACCEPTED') {
-      return ElevatedButton.icon(
-        onPressed: () => _openChat(context, profile, status.conversationId),
-        icon: const Icon(Icons.chat_bubble_rounded, size: 18),
-        label: const Text(
-          '💬 ચેટ શરૂ કરો (Chat Now)',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF10B981),
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          elevation: 2,
-        ),
+      return Row(
+        children: [
+          Expanded(
+            child: ElevatedButton.icon(
+              onPressed: () => _openChat(context, profile, status.conversationId),
+              icon: const Icon(Icons.chat_bubble_rounded, size: 18),
+              label: const Text(
+                '💬 ચેટ શરૂ કરો (Chat Now)',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF10B981),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                elevation: 2,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: () => _refuseConnection(context, profile, status.interestId),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              side: BorderSide(color: Colors.red.shade300),
+            ),
+            child: Text(
+              'સંબંધ રદ કરો',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.red.shade700),
+            ),
+          ),
+        ],
       );
     }
 
     if (status.status == 'PENDING_SENT') {
-      return OutlinedButton.icon(
-        onPressed: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('તમારી કનેક્શન વિનંતી મોકલાઈ ગઈ છે. ઉમેદવારના સ્વીકારની રાહ જોવાઈ રહી છે.'),
-              backgroundColor: Colors.amber,
-              duration: Duration(seconds: 2),
+      return Row(
+        children: [
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('તમારી કનેક્શન વિનંતી મોકલાઈ ગઈ છે. ઉમેદવારના સ્વીકારની રાહ જોવાઈ રહી છે.'),
+                    backgroundColor: Colors.amber,
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.hourglass_top_rounded, size: 16, color: Color(0xFFD97706)),
+              label: const Text(
+                'વિનંતી મોકલાઈ (Pending)',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFFD97706)),
+                overflow: TextOverflow.ellipsis,
+              ),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Color(0xFFF59E0B), width: 1.5),
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                backgroundColor: const Color(0xFFFFFBEB),
+              ),
             ),
-          );
-        },
-        icon: const Icon(Icons.hourglass_top_rounded, size: 18, color: Color(0xFFD97706)),
-        label: const Text(
-          'વિનંતી મોકલાઈ ગઈ છે (Pending)',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFFD97706)),
-        ),
-        style: OutlinedButton.styleFrom(
-          side: const BorderSide(color: Color(0xFFF59E0B), width: 1.5),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          backgroundColor: const Color(0xFFFFFBEB),
-        ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: () => _cancelConnectionRequest(context, profile, status.interestId),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              side: BorderSide(color: Colors.grey.shade400),
+            ),
+            child: const Text(
+              'પાછી ખેંચો',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.black87),
+            ),
+          ),
+        ],
       );
     }
 
@@ -1719,6 +1758,94 @@ class _CandidateProfileDetailScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('વિનંતી નકારવામાં આવી છે.')),
       );
+    }
+  }
+
+  Future<void> _cancelConnectionRequest(BuildContext context, ProfileModel profile, String? interestId) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('વિનંતી પાછી ખેંચો (Cancel Request)'),
+        content: Text('શું તમે ${profile.fullName} ને મોકલેલી કનેક્શન વિનંતી પાછી ખેંચવા માંગો છો?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('ના (No)'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('હા, પાછી ખેંચો', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    final repo = ref.read(chatRepositoryProvider);
+    final res = await repo.cancelConnectionRequest(interestId ?? profile.id);
+    ref.invalidate(connectionStatusProvider(profile.id));
+    if (context.mounted) {
+      if (res['success'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('કનેક્શન વિનંતી પાછી ખેંચાઈ ગઈ છે (Request Cancelled)'),
+            backgroundColor: Colors.blueGrey,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res['message']?.toString() ?? 'વિનંતી કેન્સલ થઈ શકી નથી'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _refuseConnection(BuildContext context, ProfileModel profile, String? interestId) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('સંબંધ રદ કરો (Refuse Connection)'),
+        content: Text('શું તમે ${profile.fullName} સાથેનો કનેક્શન સંબંધ રદ કરવા માંગો છો? આનાથી ચેટ અને વાતચીત બંધ થઈ જશે.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('ના (No)'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('સંબંધ રદ કરો (Refuse)', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    final repo = ref.read(chatRepositoryProvider);
+    final res = await repo.disconnectConnection(interestId ?? profile.id);
+    ref.invalidate(connectionStatusProvider(profile.id));
+    if (context.mounted) {
+      if (res['success'] == true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('સંબંધ રદ કરવામાં આવ્યો છે. ચેટિંગ બંધ થઈ ગયેલ છે.'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res['message']?.toString() ?? 'સંબંધ રદ થઈ શક્યો નથી'),
+            backgroundColor: Colors.redAccent,
+          ),
+        );
+      }
     }
   }
 
@@ -2502,45 +2629,87 @@ class _CandidateProfileDetailScreenState
 
   Widget _buildWebConnectionButton(BuildContext context, ProfileModel profile, ConnectionStatusResponse status) {
     if (status.status == 'ACCEPTED') {
-      return ElevatedButton.icon(
-        onPressed: () => _openChat(context, profile, status.conversationId),
-        icon: const Icon(Icons.chat_bubble_rounded, size: 18),
-        label: const Text(
-          '💬 ચેટ શરૂ કરો (Chat Now)',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-        ),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF10B981),
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          elevation: 2,
-        ),
+      return Column(
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => _openChat(context, profile, status.conversationId),
+              icon: const Icon(Icons.chat_bubble_rounded, size: 18),
+              label: const Text(
+                '💬 ચેટ શરૂ કરો (Chat Now)',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF10B981),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                elevation: 2,
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => _refuseConnection(context, profile, status.interestId),
+              icon: Icon(Icons.close_rounded, size: 16, color: Colors.red.shade700),
+              label: Text('સંબંધ રદ કરો (Refuse Connection)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.red.shade700)),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                side: BorderSide(color: Colors.red.shade300),
+              ),
+            ),
+          ),
+        ],
       );
     }
 
     if (status.status == 'PENDING_SENT') {
-      return OutlinedButton.icon(
-        onPressed: () {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('તમારી કનેક્શન વિનંતી મોકલાઈ ગઈ છે. ઉમેદવારના સ્વીકારની રાહ જોવાઈ રહી છે.'),
-              backgroundColor: Colors.amber,
-              duration: Duration(seconds: 2),
+      return Column(
+        children: [
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('તમારી કનેક્શન વિનંતી મોકલાઈ ગઈ છે. ઉમેદવારના સ્વીકારની રાહ જોવાઈ રહી છે.'),
+                    backgroundColor: Colors.amber,
+                    duration: Duration(seconds: 2),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.hourglass_top_rounded, size: 18, color: Color(0xFFD97706)),
+              label: const Text(
+                'વિનંતી મોકલાઈ ગઈ છે (Pending)',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFFD97706)),
+              ),
+              style: OutlinedButton.styleFrom(
+                side: const BorderSide(color: Color(0xFFF59E0B), width: 1.5),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                backgroundColor: const Color(0xFFFFFBEB),
+              ),
             ),
-          );
-        },
-        icon: const Icon(Icons.hourglass_top_rounded, size: 18, color: Color(0xFFD97706)),
-        label: const Text(
-          'વિનંતી મોકલાઈ ગઈ છે (Pending)',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFFD97706)),
-        ),
-        style: OutlinedButton.styleFrom(
-          side: const BorderSide(color: Color(0xFFF59E0B), width: 1.5),
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          backgroundColor: const Color(0xFFFFFBEB),
-        ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () => _cancelConnectionRequest(context, profile, status.interestId),
+              icon: const Icon(Icons.close_rounded, size: 16, color: Colors.black87),
+              label: const Text('વિનંતી પાછી ખેંચો (Cancel Request)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.black87)),
+              style: OutlinedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                side: BorderSide(color: Colors.grey.shade400),
+              ),
+            ),
+          ),
+        ],
       );
     }
 

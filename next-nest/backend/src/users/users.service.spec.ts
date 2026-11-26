@@ -81,6 +81,7 @@ describe("UsersService - Phone Normalization & Ambiguity Detection", () => {
       gender: null,
       isEmailVerified: true,
       isPhoneVerified: true,
+      permissions: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
@@ -96,6 +97,7 @@ describe("UsersService - Phone Normalization & Ambiguity Detection", () => {
       gender: null,
       isEmailVerified: true,
       isPhoneVerified: true,
+      permissions: null,
       createdAt: new Date(),
       updatedAt: new Date(),
     };
