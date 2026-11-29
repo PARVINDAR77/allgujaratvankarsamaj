@@ -2,6 +2,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { CreateInterestDto } from "./dto/create-interest.dto";
 export declare class InterestsService {
     private readonly prisma;
+    private readonly inFlightInterestLocks;
     constructor(prisma: PrismaService);
     private getProfileIdForUser;
     private get profileInclude();
@@ -58,6 +59,23 @@ export declare class InterestsService {
         createdAt: Date;
         senderProfileId: string;
         receiverProfileId: string;
+    }>;
+    cancelInterest(userId: string, interestId: string): Promise<{
+        success: boolean;
+        message: string;
+        status: string;
+    }>;
+    disconnectInterest(userId: string, interestId: string): Promise<{
+        success: boolean;
+        message: string;
+        status: string;
+        interest: {
+            status: import(".prisma/client").$Enums.InterestStatus;
+            id: string;
+            createdAt: Date;
+            senderProfileId: string;
+            receiverProfileId: string;
+        };
     }>;
     getSentInterests(userId: string): Promise<{
         receiverProfile: any;

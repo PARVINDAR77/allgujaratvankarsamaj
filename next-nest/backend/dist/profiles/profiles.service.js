@@ -694,7 +694,11 @@ let ProfilesService = ProfilesService_1 = class ProfilesService {
                 privacy = {};
             }
         }
-        const { user: _, ...sanitized } = profile;
+        const { user: _, verification: __, verificationRequests: ___, ...sanitized } = profile;
+        sanitized.idProofFrontUrl = null;
+        sanitized.idProofBackUrl = null;
+        sanitized.idProofNumber = null;
+        sanitized.idProofType = null;
         if (privacy.govClass && !sanitized.govClass) {
             sanitized.govClass = privacy.govClass;
         }

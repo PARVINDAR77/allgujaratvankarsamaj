@@ -44,6 +44,8 @@ export declare class ChatController {
             photoUrl: string;
             id: string;
         };
+        interestId: string;
+        isConnectionActive: boolean;
         messages: {
             content: string;
             id: string;
@@ -71,6 +73,8 @@ export declare class ChatController {
             photoUrl: string;
             id: string;
         };
+        interestId: string;
+        isConnectionActive: boolean;
         messages: {
             content: string;
             id: string;

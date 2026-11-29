@@ -47,7 +47,10 @@ let GovernmentEmployeesController = class GovernmentEmployeesController {
     getPublicById(id) {
         return this.govtEmployeesService.getPublicGovtProfileById(id);
     }
-    getAdminStats() {
+    getAdminStats(req) {
+        if (req.user?.role !== client_1.Role.ADMIN && req.user?.role !== client_1.Role.SUPER_ADMIN) {
+            throw new common_1.ForbiddenException("Administrative access required");
+        }
         return this.govtEmployeesService.getAdminStats();
     }
     getAdminProfiles(req, page, limit, status, sync) {
@@ -79,21 +82,39 @@ let GovernmentEmployeesController = class GovernmentEmployeesController {
         return this.govtEmployeesService.setGovtEmployeeStatus(id, dto, req.user.id);
     }
     createDepartment(req, dto) {
+        if (req.user?.role !== client_1.Role.ADMIN && req.user?.role !== client_1.Role.SUPER_ADMIN) {
+            throw new common_1.ForbiddenException("Administrative access required");
+        }
         return this.govtEmployeesService.createDepartment(dto, req.user.id);
     }
     updateDepartment(req, id, dto) {
+        if (req.user?.role !== client_1.Role.ADMIN && req.user?.role !== client_1.Role.SUPER_ADMIN) {
+            throw new common_1.ForbiddenException("Administrative access required");
+        }
         return this.govtEmployeesService.updateDepartment(id, dto, req.user.id);
     }
     deleteDepartment(req, id) {
+        if (req.user?.role !== client_1.Role.ADMIN && req.user?.role !== client_1.Role.SUPER_ADMIN) {
+            throw new common_1.ForbiddenException("Administrative access required");
+        }
         return this.govtEmployeesService.softDeleteDepartment(id, req.user.id);
     }
     createDesignation(req, dto) {
+        if (req.user?.role !== client_1.Role.ADMIN && req.user?.role !== client_1.Role.SUPER_ADMIN) {
+            throw new common_1.ForbiddenException("Administrative access required");
+        }
         return this.govtEmployeesService.createDesignation(dto, req.user.id);
     }
     updateDesignation(req, id, dto) {
+        if (req.user?.role !== client_1.Role.ADMIN && req.user?.role !== client_1.Role.SUPER_ADMIN) {
+            throw new common_1.ForbiddenException("Administrative access required");
+        }
         return this.govtEmployeesService.updateDesignation(id, dto, req.user.id);
     }
     deleteDesignation(req, id) {
+        if (req.user?.role !== client_1.Role.ADMIN && req.user?.role !== client_1.Role.SUPER_ADMIN) {
+            throw new common_1.ForbiddenException("Administrative access required");
+        }
         return this.govtEmployeesService.softDeleteDesignation(id, req.user.id);
     }
 };
@@ -182,20 +203,21 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "getPublicById", null);
 __decorate([
-    (0, common_1.Get)("admin/government-employees/stats"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Get)("admin/government-employees/stats"),
     (0, swagger_1.ApiOperation)({
         summary: "Get Admin dashboard government employee statistics",
     }),
+    __param(0, (0, common_1.Req)()),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", []),
+    __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "getAdminStats", null);
 __decorate([
-    (0, common_1.Get)("admin/government-employees"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Get)("admin/government-employees"),
     (0, swagger_1.ApiOperation)({
         summary: "Get all government employee profiles for Admin review",
     }),
@@ -209,9 +231,9 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "getAdminProfiles", null);
 __decorate([
-    (0, common_1.Post)("admin/government-employees/sync"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Post)("admin/government-employees/sync"),
     (0, swagger_1.ApiOperation)({
         summary: "Explicitly trigger background government employee synchronization",
     }),
@@ -221,9 +243,9 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "triggerAdminSync", null);
 __decorate([
-    (0, common_1.Get)("admin/government-employees/sync-status"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Get)("admin/government-employees/sync-status"),
     (0, swagger_1.ApiOperation)({
         summary: "Check observable status of government employee synchronization",
     }),
@@ -233,9 +255,9 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "getAdminSyncStatus", null);
 __decorate([
-    (0, common_1.Patch)("admin/government-employees/:id/verify"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Patch)("admin/government-employees/:id/verify"),
     (0, swagger_1.ApiOperation)({
         summary: "Approve or Reject government employment verification",
     }),
@@ -247,9 +269,9 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "verifyProfile", null);
 __decorate([
-    (0, common_1.Patch)("admin/government-employees/:id/feature"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Patch)("admin/government-employees/:id/feature"),
     (0, swagger_1.ApiOperation)({ summary: "Set government employment featured status" }),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Param)("id")),
@@ -259,9 +281,9 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "setFeatured", null);
 __decorate([
-    (0, common_1.Patch)("admin/government-employees/:id/status"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Patch)("admin/government-employees/:id/status"),
     (0, swagger_1.ApiOperation)({ summary: "Set government employment active status" }),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Param)("id")),
@@ -271,9 +293,9 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "setStatus", null);
 __decorate([
-    (0, common_1.Post)("admin/government-departments"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Post)("admin/government-departments"),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
@@ -281,9 +303,9 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "createDepartment", null);
 __decorate([
-    (0, common_1.Patch)("admin/government-departments/:id"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Patch)("admin/government-departments/:id"),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Param)("id")),
     __param(2, (0, common_1.Body)()),
@@ -292,9 +314,9 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "updateDepartment", null);
 __decorate([
-    (0, common_1.Delete)("admin/government-departments/:id"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Delete)("admin/government-departments/:id"),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Param)("id")),
     __metadata("design:type", Function),
@@ -302,9 +324,9 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "deleteDepartment", null);
 __decorate([
-    (0, common_1.Post)("admin/government-designations"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Post)("admin/government-designations"),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Body)()),
     __metadata("design:type", Function),
@@ -312,9 +334,9 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "createDesignation", null);
 __decorate([
-    (0, common_1.Patch)("admin/government-designations/:id"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Patch)("admin/government-designations/:id"),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Param)("id")),
     __param(2, (0, common_1.Body)()),
@@ -323,9 +345,9 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], GovernmentEmployeesController.prototype, "updateDesignation", null);
 __decorate([
-    (0, common_1.Delete)("admin/government-designations/:id"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.Delete)("admin/government-designations/:id"),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Param)("id")),
     __metadata("design:type", Function),

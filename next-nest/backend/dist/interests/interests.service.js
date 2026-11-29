@@ -15,6 +15,7 @@ const prisma_service_1 = require("../prisma/prisma.service");
 let InterestsService = class InterestsService {
     constructor(prisma) {
         this.prisma = prisma;
+        this.inFlightInterestLocks = new Set();
     }
     async getProfileIdForUser(userId) {
         const profile = await this.prisma.matrimonialProfile.findUnique({
@@ -127,52 +128,62 @@ let InterestsService = class InterestsService {
         if (targetProfile.maritalStatus === "MARRIED") {
             throw new common_1.BadRequestException("પસંદ કરેલ સભ્ય પરિણીત હોવાથી મેટ્રિમોની પ્રસ્તાવ મોકલી શકાતો નથી (Cannot send matrimonial interest to a married member)");
         }
-        const existingInterest = await this.prisma.matchInterest.findFirst({
-            where: {
-                OR: [
-                    { senderProfileId, receiverProfileId: resolvedTargetId },
-                    { senderProfileId: resolvedTargetId, receiverProfileId: senderProfileId },
-                ],
-            },
-        });
-        if (existingInterest) {
-            if (existingInterest.status === "ACCEPTED") {
-                return { message: "Already connected", status: "ACCEPTED", interest: existingInterest };
-            }
-            if (existingInterest.senderProfileId === senderProfileId) {
-                return { message: "Request already sent", status: "PENDING_SENT", interest: existingInterest };
-            }
-            else {
-                return this.acceptInterest(userId, existingInterest.id);
-            }
+        const lockKey = [senderProfileId, resolvedTargetId].sort().join(":");
+        if (this.inFlightInterestLocks.has(lockKey)) {
+            throw new common_1.BadRequestException("સંબંધ વિનંતી પ્રક્રિયામાં છે, કૃપા કરીને થોડી રાહ જુઓ (Connection request already in progress, please wait)");
         }
-        const created = await this.prisma.matchInterest.create({
-            data: {
-                senderProfileId,
-                receiverProfileId: resolvedTargetId,
-                status: "PENDING",
-            },
-        });
+        this.inFlightInterestLocks.add(lockKey);
         try {
-            if (targetProfile.userId) {
-                const senderName = `${senderProfile.firstName} ${senderProfile.lastName}`.trim();
-                await this.prisma.userNotification.create({
-                    data: {
-                        userId: targetProfile.userId,
-                        title: "નવી સંબંધ વિનંતી (New Connection Request)",
-                        message: `${senderName} તરફથી તમને નવી સંબંધ વિનંતી મળી છે. વિનંતી જુઓ અને સ્વીકારો.`,
-                        type: "CONNECTION_REQUEST",
-                        metadata: JSON.stringify({
-                            senderProfileId,
-                            senderName,
-                            interestId: created.id,
-                        }),
-                    },
-                });
+            const existingInterest = await this.prisma.matchInterest.findFirst({
+                where: {
+                    OR: [
+                        { senderProfileId, receiverProfileId: resolvedTargetId },
+                        { senderProfileId: resolvedTargetId, receiverProfileId: senderProfileId },
+                    ],
+                },
+            });
+            if (existingInterest) {
+                if (existingInterest.status === "ACCEPTED") {
+                    return { message: "Already connected", status: "ACCEPTED", interest: existingInterest };
+                }
+                if (existingInterest.senderProfileId === senderProfileId) {
+                    return { message: "Request already sent", status: "PENDING_SENT", interest: existingInterest };
+                }
+                else {
+                    return this.acceptInterest(userId, existingInterest.id);
+                }
             }
+            const created = await this.prisma.matchInterest.create({
+                data: {
+                    senderProfileId,
+                    receiverProfileId: resolvedTargetId,
+                    status: "PENDING",
+                },
+            });
+            try {
+                if (targetProfile.userId) {
+                    const senderName = `${senderProfile.firstName} ${senderProfile.lastName}`.trim();
+                    await this.prisma.userNotification.create({
+                        data: {
+                            userId: targetProfile.userId,
+                            title: "નવી સંબંધ વિનંતી (New Connection Request)",
+                            message: `${senderName} તરફથી તમને નવી સંબંધ વિનંતી મળી છે. વિનંતી જુઓ અને સ્વીકારો.`,
+                            type: "CONNECTION_REQUEST",
+                            metadata: JSON.stringify({
+                                senderProfileId,
+                                senderName,
+                                interestId: created.id,
+                            }),
+                        },
+                    });
+                }
+            }
+            catch (_) { }
+            return { message: "Connection request sent successfully", status: "PENDING_SENT", interest: created };
         }
-        catch (_) { }
-        return { message: "Connection request sent successfully", status: "PENDING_SENT", interest: created };
+        finally {
+            this.inFlightInterestLocks.delete(lockKey);
+        }
     }
     async acceptInterest(userId, interestId) {
         const receiverProfile = await this.prisma.matrimonialProfile.findUnique({
@@ -266,6 +277,71 @@ let InterestsService = class InterestsService {
             where: { id: interestId },
             data: { status: "DECLINED" },
         });
+    }
+    async cancelInterest(userId, interestId) {
+        const senderProfileId = await this.getProfileIdForUser(userId);
+        let interest = await this.prisma.matchInterest.findUnique({
+            where: { id: interestId },
+        });
+        if (!interest) {
+            interest = await this.prisma.matchInterest.findFirst({
+                where: {
+                    senderProfileId,
+                    receiverProfileId: interestId,
+                    status: "PENDING",
+                },
+            });
+        }
+        if (!interest) {
+            throw new common_1.NotFoundException("Interest not found");
+        }
+        if (interest.senderProfileId !== senderProfileId) {
+            throw new common_1.BadRequestException("You can only cancel interests sent by you");
+        }
+        if (interest.status !== "PENDING") {
+            throw new common_1.BadRequestException(`Cannot cancel interest with status "${interest.status}"`);
+        }
+        await this.prisma.matchInterest.delete({
+            where: { id: interest.id },
+        });
+        return {
+            success: true,
+            message: "Connection request cancelled successfully",
+            status: "NONE",
+        };
+    }
+    async disconnectInterest(userId, interestId) {
+        const myProfileId = await this.getProfileIdForUser(userId);
+        let interest = await this.prisma.matchInterest.findUnique({
+            where: { id: interestId },
+        });
+        if (!interest) {
+            interest = await this.prisma.matchInterest.findFirst({
+                where: {
+                    OR: [
+                        { senderProfileId: myProfileId, receiverProfileId: interestId },
+                        { senderProfileId: interestId, receiverProfileId: myProfileId },
+                    ],
+                },
+            });
+        }
+        if (!interest) {
+            throw new common_1.NotFoundException("Connection not found");
+        }
+        if (interest.senderProfileId !== myProfileId &&
+            interest.receiverProfileId !== myProfileId) {
+            throw new common_1.BadRequestException("You are not a participant in this connection");
+        }
+        const updated = await this.prisma.matchInterest.update({
+            where: { id: interest.id },
+            data: { status: "DECLINED" },
+        });
+        return {
+            success: true,
+            message: "Connection refused/disconnected successfully. Messaging is stopped.",
+            status: "DECLINED",
+            interest: updated,
+        };
     }
     async getSentInterests(userId) {
         const myProfile = await this.prisma.matrimonialProfile.findUnique({ where: { userId } });

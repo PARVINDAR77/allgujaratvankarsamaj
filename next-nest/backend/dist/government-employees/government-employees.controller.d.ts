@@ -267,7 +267,7 @@ export declare class GovernmentEmployeesController {
         isVerified: boolean;
         isFeatured: any;
     }>;
-    getAdminStats(): Promise<{
+    getAdminStats(req: any): Promise<{
         total: number;
         pending: number;
         verified: number;

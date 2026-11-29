@@ -18,6 +18,10 @@ const swagger_1 = require("@nestjs/swagger");
 const admin_service_1 = require("./admin.service");
 const otp_service_1 = require("../otp/otp.service");
 const otp_dto_1 = require("../otp/dto/otp.dto");
+const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
+const permissions_guard_1 = require("../auth/guards/permissions.guard");
+const permissions_decorator_1 = require("../auth/decorators/permissions.decorator");
+const permissions_1 = require("../auth/constants/permissions");
 let AdminController = class AdminController {
     constructor(adminService, otpService) {
         this.adminService = adminService;
@@ -60,6 +64,7 @@ let AdminController = class AdminController {
 };
 exports.AdminController = AdminController;
 __decorate([
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.STATISTICS_VIEW),
     (0, common_1.Get)("stats"),
     (0, swagger_1.ApiOperation)({ summary: "Get high-level admin dashboard statistics" }),
     __metadata("design:type", Function),
@@ -67,6 +72,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "getStats", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.AUDIT_READ),
     (0, common_1.Get)("otp-analytics/summary"),
     (0, swagger_1.ApiOperation)({ summary: "Get daily OTP usage metrics and summary for Super Admin" }),
     __metadata("design:type", Function),
@@ -74,6 +80,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "getOtpSummary", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.AUDIT_READ),
     (0, common_1.Get)("otp-analytics/daily-trends"),
     (0, swagger_1.ApiOperation)({ summary: "Get daily trends for OTP activity over last N days" }),
     __param(0, (0, common_1.Query)("days")),
@@ -82,6 +89,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "getOtpTrends", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.AUDIT_READ),
     (0, common_1.Get)("otp-analytics/logs"),
     (0, swagger_1.ApiOperation)({ summary: "Get filterable paginated audit logs of all OTP dispatches" }),
     __param(0, (0, common_1.Query)()),
@@ -90,6 +98,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "getOtpLogs", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.MEMBERS_READ),
     (0, common_1.Get)("reports"),
     (0, swagger_1.ApiOperation)({ summary: "Get user reports for moderation" }),
     __metadata("design:type", Function),
@@ -97,6 +106,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "getReports", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.MEMBERS_UPDATE),
     (0, common_1.Patch)("reports/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Update report status" }),
     __param(0, (0, common_1.Param)("id")),
@@ -106,6 +116,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "updateReportStatus", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.MEMBERS_READ),
     (0, common_1.Get)("matches"),
     (0, swagger_1.ApiOperation)({ summary: "Get match interaction list" }),
     __param(0, (0, common_1.Query)("status")),
@@ -115,6 +126,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "getMatches", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.MEMBERS_DELETE),
     (0, common_1.Delete)("matches/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Delete or unlink a match interest" }),
     __param(0, (0, common_1.Param)("id")),
@@ -123,6 +135,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "deleteMatch", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.STATISTICS_VIEW),
     (0, common_1.Get)("health"),
     (0, swagger_1.ApiOperation)({ summary: "Get system health status" }),
     __metadata("design:type", Function),
@@ -130,6 +143,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "getHealth", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.MEMBERS_READ),
     (0, common_1.Get)("photos/pending"),
     (0, swagger_1.ApiOperation)({ summary: "Get all pending unverified profile photos" }),
     __metadata("design:type", Function),
@@ -137,6 +151,7 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdminController.prototype, "getPendingPhotos", null);
 __decorate([
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.MEMBERS_READ),
     (0, common_1.Get)("shortlists"),
     (0, swagger_1.ApiOperation)({ summary: "Get global shortlists for moderation" }),
     __metadata("design:type", Function),
@@ -145,6 +160,8 @@ __decorate([
 ], AdminController.prototype, "getShortlists", null);
 exports.AdminController = AdminController = __decorate([
     (0, swagger_1.ApiTags)("Admin"),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
     (0, common_1.Controller)("admin"),
     __metadata("design:paramtypes", [admin_service_1.AdminService,
         otp_service_1.OtpService])

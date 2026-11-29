@@ -18,6 +18,10 @@ const swagger_1 = require("@nestjs/swagger");
 const education_service_1 = require("./education.service");
 const update_education_dto_1 = require("./dto/update-education.dto");
 const public_decorator_1 = require("../auth/decorators/public.decorator");
+const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
+const permissions_guard_1 = require("../auth/guards/permissions.guard");
+const permissions_decorator_1 = require("../auth/decorators/permissions.decorator");
+const permissions_1 = require("../auth/constants/permissions");
 let EducationController = class EducationController {
     constructor(educationService) {
         this.educationService = educationService;
@@ -44,7 +48,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], EducationController.prototype, "getEducation", null);
 __decorate([
-    (0, public_decorator_1.Public)(),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_READ),
     (0, common_1.Get)("admin/education"),
     (0, swagger_1.ApiOperation)({
         summary: "Get Education content for Admin Panel",
@@ -54,7 +60,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], EducationController.prototype, "getAdminEducation", null);
 __decorate([
-    (0, public_decorator_1.Public)(),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Put)("admin/education"),
     (0, swagger_1.ApiOperation)({
         summary: "Update Education content from Admin Panel",

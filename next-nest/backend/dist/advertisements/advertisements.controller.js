@@ -18,6 +18,10 @@ const swagger_1 = require("@nestjs/swagger");
 const advertisements_service_1 = require("./advertisements.service");
 const create_advertisement_dto_1 = require("./dto/create-advertisement.dto");
 const update_advertisement_dto_1 = require("./dto/update-advertisement.dto");
+const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
+const permissions_guard_1 = require("../auth/guards/permissions.guard");
+const permissions_decorator_1 = require("../auth/decorators/permissions.decorator");
+const permissions_1 = require("../auth/constants/permissions");
 const public_decorator_1 = require("../auth/decorators/public.decorator");
 let AdvertisementsController = class AdvertisementsController {
     constructor(advertisementsService) {
@@ -33,13 +37,13 @@ let AdvertisementsController = class AdvertisementsController {
         return this.advertisementsService.findOne(id);
     }
     async create(req, createAdvertisementDto) {
-        return this.advertisementsService.create(createAdvertisementDto, "admin-user");
+        return this.advertisementsService.create(createAdvertisementDto, req.user?.id || "admin-user");
     }
     async update(req, id, updateAdvertisementDto) {
-        return this.advertisementsService.update(id, updateAdvertisementDto, "admin-user");
+        return this.advertisementsService.update(id, updateAdvertisementDto, req.user?.id || "admin-user");
     }
     async remove(req, id) {
-        return this.advertisementsService.remove(id, "admin-user");
+        return this.advertisementsService.remove(id, req.user?.id || "admin-user");
     }
 };
 exports.AdvertisementsController = AdvertisementsController;
@@ -53,6 +57,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdvertisementsController.prototype, "findAllPublic", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_READ),
     (0, common_1.Get)("admin/advertisements"),
     (0, swagger_1.ApiOperation)({ summary: "Get all advertisements (Admin)" }),
     __param(0, (0, common_1.Query)("placement")),
@@ -61,6 +68,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdvertisementsController.prototype, "findAllAdmin", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_READ),
     (0, common_1.Get)("admin/advertisements/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Get a specific advertisement by ID (Admin)" }),
     __param(0, (0, common_1.Param)("id")),
@@ -69,6 +79,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdvertisementsController.prototype, "findOne", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Post)("admin/advertisements"),
     (0, swagger_1.ApiOperation)({ summary: "Create a new advertisement (Admin)" }),
     __param(0, (0, common_1.Request)()),
@@ -78,6 +91,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdvertisementsController.prototype, "create", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Patch)("admin/advertisements/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Update an advertisement (Admin)" }),
     __param(0, (0, common_1.Request)()),
@@ -88,6 +104,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], AdvertisementsController.prototype, "update", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Delete)("admin/advertisements/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Delete an advertisement (Admin)" }),
     __param(0, (0, common_1.Request)()),

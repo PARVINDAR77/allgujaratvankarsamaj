@@ -121,10 +121,21 @@ let ChatService = ChatService_1 = class ChatService {
                 occupation: true,
             },
         });
+        const activeConnection = await this.prisma.matchInterest.findFirst({
+            where: {
+                OR: [
+                    { senderProfileId: myProfileId, receiverProfileId: partnerProfileId },
+                    { senderProfileId: partnerProfileId, receiverProfileId: myProfileId },
+                ],
+                status: "ACCEPTED",
+            },
+        });
         return {
             conversationId: conv.id,
             myProfileId,
             partnerProfile,
+            interestId: activeConnection ? activeConnection.id : null,
+            isConnectionActive: Boolean(activeConnection),
             messages,
         };
     }
@@ -221,6 +232,18 @@ let ChatService = ChatService_1 = class ChatService {
         }
         else {
             throw new common_1.BadRequestException("Either conversationId or receiverProfileId must be provided");
+        }
+        const activeConnection = await this.prisma.matchInterest.findFirst({
+            where: {
+                OR: [
+                    { senderProfileId: myProfileId, receiverProfileId: targetReceiverId },
+                    { senderProfileId: targetReceiverId, receiverProfileId: myProfileId },
+                ],
+                status: "ACCEPTED",
+            },
+        });
+        if (!activeConnection) {
+            throw new common_1.ForbiddenException("આ સભ્ય સાથેનો સંબંધ રદ થયેલ છે, જેથી વાતચીત બંધ કરવામાં આવી છે (Connection has been refused/disconnected. Messaging has been stopped.)");
         }
         const message = await this.prisma.chatMessage.create({
             data: {

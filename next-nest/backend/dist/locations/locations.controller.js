@@ -17,6 +17,10 @@ const common_1 = require("@nestjs/common");
 const swagger_1 = require("@nestjs/swagger");
 const locations_service_1 = require("./locations.service");
 const public_decorator_1 = require("../auth/decorators/public.decorator");
+const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
+const permissions_guard_1 = require("../auth/guards/permissions.guard");
+const permissions_decorator_1 = require("../auth/decorators/permissions.decorator");
+const permissions_1 = require("../auth/constants/permissions");
 let LocationsController = class LocationsController {
     constructor(locationsService) {
         this.locationsService = locationsService;
@@ -143,6 +147,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "getPublicVillages", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_READ),
     (0, common_1.Get)("admin/states"),
     (0, swagger_1.ApiOperation)({ summary: "Get all states for Admin Panel" }),
     __metadata("design:type", Function),
@@ -150,6 +157,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "getAdminStates", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Post)("admin/states"),
     (0, swagger_1.ApiOperation)({ summary: "Create state from Admin Panel" }),
     __param(0, (0, common_1.Body)()),
@@ -158,6 +168,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "createState", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Patch)("admin/states/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Update state from Admin Panel" }),
     __param(0, (0, common_1.Param)("id")),
@@ -167,6 +180,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "updateState", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Delete)("admin/states/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Deactivate state from Admin Panel" }),
     __param(0, (0, common_1.Param)("id")),
@@ -175,6 +191,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "deleteState", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_READ),
     (0, common_1.Get)("admin/districts"),
     (0, swagger_1.ApiOperation)({ summary: "Get all districts for Admin Panel" }),
     __param(0, (0, common_1.Query)("stateId")),
@@ -183,6 +202,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "getAdminDistricts", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Post)("admin/districts"),
     (0, swagger_1.ApiOperation)({ summary: "Create district from Admin Panel" }),
     __param(0, (0, common_1.Body)()),
@@ -191,6 +213,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "createDistrict", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Patch)("admin/districts/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Update district from Admin Panel" }),
     __param(0, (0, common_1.Param)("id")),
@@ -200,6 +225,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "updateDistrict", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Delete)("admin/districts/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Deactivate district from Admin Panel" }),
     __param(0, (0, common_1.Param)("id")),
@@ -208,6 +236,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "deleteDistrict", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_READ),
     (0, common_1.Get)("admin/talukas"),
     (0, swagger_1.ApiOperation)({ summary: "Get all talukas for Admin Panel" }),
     __param(0, (0, common_1.Query)("districtId")),
@@ -216,6 +247,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "getAdminTalukas", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Post)("admin/talukas"),
     (0, swagger_1.ApiOperation)({ summary: "Create taluka from Admin Panel" }),
     __param(0, (0, common_1.Body)()),
@@ -224,6 +258,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "createTaluka", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Patch)("admin/talukas/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Update taluka from Admin Panel" }),
     __param(0, (0, common_1.Param)("id")),
@@ -233,6 +270,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "updateTaluka", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Delete)("admin/talukas/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Deactivate taluka from Admin Panel" }),
     __param(0, (0, common_1.Param)("id")),
@@ -241,6 +281,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "deleteTaluka", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_READ),
     (0, common_1.Get)("admin/villages"),
     (0, swagger_1.ApiOperation)({ summary: "Get all villages for Admin Panel" }),
     __param(0, (0, common_1.Query)("parganaId")),
@@ -251,6 +294,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "getAdminVillages", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Post)("admin/villages"),
     (0, swagger_1.ApiOperation)({ summary: "Create village from Admin Panel" }),
     __param(0, (0, common_1.Body)()),
@@ -259,6 +305,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "createVillage", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Patch)("admin/villages/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Update village from Admin Panel" }),
     __param(0, (0, common_1.Param)("id")),
@@ -268,6 +317,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], LocationsController.prototype, "updateVillage", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Delete)("admin/villages/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Deactivate village from Admin Panel" }),
     __param(0, (0, common_1.Param)("id")),

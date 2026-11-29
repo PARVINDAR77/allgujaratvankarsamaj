@@ -79,6 +79,23 @@ export declare class InterestsController {
         senderProfileId: string;
         receiverProfileId: string;
     }>;
+    cancelInterest(req: any, interestId: string): Promise<{
+        success: boolean;
+        message: string;
+        status: string;
+    }>;
+    disconnectInterest(req: any, interestId: string): Promise<{
+        success: boolean;
+        message: string;
+        status: string;
+        interest: {
+            status: import(".prisma/client").$Enums.InterestStatus;
+            id: string;
+            createdAt: Date;
+            senderProfileId: string;
+            receiverProfileId: string;
+        };
+    }>;
     getSentInterests(req: any): Promise<{
         receiverProfile: any;
         status: import(".prisma/client").$Enums.InterestStatus;

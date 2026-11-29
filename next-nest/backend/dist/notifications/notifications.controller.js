@@ -19,6 +19,9 @@ const notifications_service_1 = require("./notifications.service");
 const create_notification_dto_1 = require("./dto/create-notification.dto");
 const public_decorator_1 = require("../auth/decorators/public.decorator");
 const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
+const permissions_guard_1 = require("../auth/guards/permissions.guard");
+const permissions_decorator_1 = require("../auth/decorators/permissions.decorator");
+const permissions_1 = require("../auth/constants/permissions");
 let NotificationsController = class NotificationsController {
     constructor(notificationsService) {
         this.notificationsService = notificationsService;
@@ -99,6 +102,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], NotificationsController.prototype, "markAllAsRead", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_READ),
     (0, common_1.Get)("admin/notifications"),
     (0, swagger_1.ApiOperation)({ summary: "Get all notifications for admin management" }),
     __metadata("design:type", Function),
@@ -106,6 +112,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], NotificationsController.prototype, "findAllAdmin", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Post)("admin/notifications"),
     (0, swagger_1.ApiOperation)({ summary: "Broadcast a new notification from admin panel" }),
     __param(0, (0, common_1.Body)()),
@@ -114,6 +123,9 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], NotificationsController.prototype, "create", null);
 __decorate([
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Delete)("admin/notifications/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Delete a broadcast notification" }),
     __param(0, (0, common_1.Param)("id")),

@@ -27,6 +27,9 @@ let AuthService = AuthService_1 = class AuthService {
         this.prisma = prisma;
         this.otpService = otpService;
         this.logger = new common_1.Logger(AuthService_1.name);
+        this.loginAttempts = new Map();
+        this.MAX_LOGIN_ATTEMPTS = 5;
+        this.LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
     }
     async register(dto) {
         let isEmailVerified = true;
@@ -95,6 +98,33 @@ let AuthService = AuthService_1 = class AuthService {
         };
     }
     async login(dto) {
+        const targetKey = (dto.phone || dto.email || "").trim().toLowerCase();
+        if (targetKey) {
+            const attempt = this.loginAttempts.get(targetKey);
+            if (attempt?.lockedUntil) {
+                if (Date.now() < attempt.lockedUntil) {
+                    const remainingMinutes = Math.ceil((attempt.lockedUntil - Date.now()) / 60000);
+                    throw new common_1.HttpException({
+                        statusCode: common_1.HttpStatus.TOO_MANY_REQUESTS,
+                        error: "Too Many Requests",
+                        message: `વધુ પડતા અમાન્ય લોગિન પ્રયાસોના કારણે એકાઉન્ટ થોડા સમય માટે લોક થયેલ છે. કૃપા કરીને ${remainingMinutes} મિનિટ પછી ફરી પ્રયાસ કરો. (Account temporarily locked due to multiple failed login attempts. Please try again in ${remainingMinutes} minutes.)`,
+                    }, common_1.HttpStatus.TOO_MANY_REQUESTS);
+                }
+                else {
+                    this.loginAttempts.delete(targetKey);
+                }
+            }
+        }
+        const recordFailedAttempt = () => {
+            if (!targetKey)
+                return;
+            const current = this.loginAttempts.get(targetKey) || { count: 0 };
+            current.count += 1;
+            if (current.count >= this.MAX_LOGIN_ATTEMPTS) {
+                current.lockedUntil = Date.now() + this.LOGIN_LOCKOUT_MS;
+            }
+            this.loginAttempts.set(targetKey, current);
+        };
         let user = dto.phone
             ? await this.usersService.findByPhone(dto.phone)
             : null;
@@ -102,11 +132,16 @@ let AuthService = AuthService_1 = class AuthService {
             user = await this.usersService.findByEmail(dto.email);
         }
         if (!user) {
+            recordFailedAttempt();
             throw new common_1.UnauthorizedException("અમાન્ય ઓળખપત્ર (Invalid email/phone or password)");
         }
         const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
         if (!isPasswordValid) {
+            recordFailedAttempt();
             throw new common_1.UnauthorizedException("અમાન્ય ઓળખપત્ર (Invalid email/phone or password)");
+        }
+        if (targetKey) {
+            this.loginAttempts.delete(targetKey);
         }
         if (user.status !== "ACTIVE") {
             throw new common_1.UnauthorizedException("આ એકાઉન્ટ નિષ્ક્રિય છે (Account is deactivated)");

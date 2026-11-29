@@ -17,6 +17,10 @@ const common_1 = require("@nestjs/common");
 const swagger_1 = require("@nestjs/swagger");
 const samaj_services_service_1 = require("./samaj-services.service");
 const public_decorator_1 = require("../auth/decorators/public.decorator");
+const jwt_auth_guard_1 = require("../auth/guards/jwt-auth.guard");
+const permissions_guard_1 = require("../auth/guards/permissions.guard");
+const permissions_decorator_1 = require("../auth/decorators/permissions.decorator");
+const permissions_1 = require("../auth/constants/permissions");
 const create_service_person_dto_1 = require("./dto/create-service-person.dto");
 const update_service_person_dto_1 = require("./dto/update-service-person.dto");
 let SamajServicesController = class SamajServicesController {
@@ -87,10 +91,12 @@ __decorate([
     __metadata("design:returntype", Promise)
 ], SamajServicesController.prototype, "getPublicServices", null);
 __decorate([
-    (0, public_decorator_1.Public)(),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Get)("samaj-services/maintenance/fix-database"),
     (0, swagger_1.ApiOperation)({
-        summary: "Public maintenance endpoint to permanently repair Samaj Services database records",
+        summary: "Protected maintenance endpoint to permanently repair Samaj Services database records",
     }),
     __metadata("design:type", Function),
     __metadata("design:paramtypes", []),
@@ -146,6 +152,8 @@ __decorate([
 ], SamajServicesController.prototype, "getPersonCandidateProfile", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_READ),
     (0, common_1.Get)("admin/samaj-services"),
     (0, swagger_1.ApiOperation)({
         summary: "Get all Samaj Services for Admin Panel management",
@@ -156,6 +164,8 @@ __decorate([
 ], SamajServicesController.prototype, "getAdminServices", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Post)("admin/samaj-services"),
     (0, swagger_1.ApiOperation)({ summary: "Create a new Samaj Service from Admin Panel" }),
     __param(0, (0, common_1.Body)()),
@@ -165,6 +175,8 @@ __decorate([
 ], SamajServicesController.prototype, "createService", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Patch)("admin/samaj-services/:id"),
     (0, swagger_1.ApiOperation)({
         summary: "Update Samaj Service details or status from Admin Panel",
@@ -177,6 +189,8 @@ __decorate([
 ], SamajServicesController.prototype, "updateService", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Delete)("admin/samaj-services/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Delete Samaj Service from Admin Panel" }),
     __param(0, (0, common_1.Param)("id")),
@@ -186,6 +200,8 @@ __decorate([
 ], SamajServicesController.prototype, "deleteService", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_READ),
     (0, common_1.Get)("admin/samaj-services/persons"),
     (0, swagger_1.ApiOperation)({
         summary: "Get all service persons for Admin Panel management",
@@ -199,6 +215,8 @@ __decorate([
 ], SamajServicesController.prototype, "getAdminServicePersons", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Post)("admin/samaj-services/persons"),
     (0, swagger_1.ApiOperation)({ summary: "Create a new service person from Admin Panel" }),
     __param(0, (0, common_1.Body)()),
@@ -208,6 +226,8 @@ __decorate([
 ], SamajServicesController.prototype, "createServicePerson", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Patch)("admin/samaj-services/persons/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Update service person details from Admin Panel" }),
     __param(0, (0, common_1.Param)("id")),
@@ -218,6 +238,8 @@ __decorate([
 ], SamajServicesController.prototype, "updateServicePerson", null);
 __decorate([
     (0, swagger_1.ApiBearerAuth)(),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard, permissions_guard_1.PermissionsGuard),
+    (0, permissions_decorator_1.Permissions)(permissions_1.Permission.CONTENT_MANAGE),
     (0, common_1.Delete)("admin/samaj-services/persons/:id"),
     (0, swagger_1.ApiOperation)({ summary: "Delete service person from Admin Panel" }),
     __param(0, (0, common_1.Param)("id")),

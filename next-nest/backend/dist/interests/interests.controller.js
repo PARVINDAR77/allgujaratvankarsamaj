@@ -37,6 +37,12 @@ let InterestsController = class InterestsController {
     async declineInterest(req, interestId) {
         return this.interestsService.declineInterest(req.user.id, interestId);
     }
+    async cancelInterest(req, interestId) {
+        return this.interestsService.cancelInterest(req.user.id, interestId);
+    }
+    async disconnectInterest(req, interestId) {
+        return this.interestsService.disconnectInterest(req.user.id, interestId);
+    }
     async getSentInterests(req) {
         return this.interestsService.getSentInterests(req.user.id);
     }
@@ -97,6 +103,26 @@ __decorate([
     __metadata("design:paramtypes", [Object, String]),
     __metadata("design:returntype", Promise)
 ], InterestsController.prototype, "declineInterest", null);
+__decorate([
+    (0, common_1.Patch)(":id/cancel"),
+    (0, swagger_1.ApiOperation)({ summary: "Cancel a pending sent interest" }),
+    (0, swagger_1.ApiResponse)({ status: 200, description: "Interest cancelled" }),
+    __param(0, (0, common_1.Request)()),
+    __param(1, (0, common_1.Param)("id")),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], InterestsController.prototype, "cancelInterest", null);
+__decorate([
+    (0, common_1.Patch)(":id/disconnect"),
+    (0, swagger_1.ApiOperation)({ summary: "Refuse / disconnect an accepted connection" }),
+    (0, swagger_1.ApiResponse)({ status: 200, description: "Connection disconnected" }),
+    __param(0, (0, common_1.Request)()),
+    __param(1, (0, common_1.Param)("id")),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], InterestsController.prototype, "disconnectInterest", null);
 __decorate([
     (0, common_1.Get)("sent"),
     (0, swagger_1.ApiOperation)({ summary: "Get all interests sent by the user" }),
