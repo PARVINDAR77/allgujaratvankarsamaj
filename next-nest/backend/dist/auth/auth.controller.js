@@ -55,8 +55,17 @@ let AuthController = class AuthController {
     async register(dto) {
         return this.authService.register(dto);
     }
-    async login(dto, res) {
-        const authResult = await this.authService.login(dto);
+    async login(req, dto, res) {
+        const rawIp = req?.headers?.["x-real-ip"] ||
+            req?.headers?.["cf-connecting-ip"] ||
+            req?.headers?.["x-forwarded-for"] ||
+            req?.socket?.remoteAddress ||
+            req?.ip ||
+            "";
+        const clientIp = Array.isArray(rawIp)
+            ? rawIp[0]
+            : String(rawIp).split(",")[0].trim();
+        const authResult = await this.authService.login(dto, clientIp);
         res.cookie("admin_token", authResult.accessToken, {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
@@ -202,10 +211,12 @@ __decorate([
     }),
     (0, swagger_1.ApiResponse)({ status: 400, description: "Validation failed" }),
     (0, swagger_1.ApiResponse)({ status: 401, description: "Invalid credentials" }),
-    __param(0, (0, common_1.Body)()),
-    __param(1, (0, common_1.Res)({ passthrough: true })),
+    (0, swagger_1.ApiResponse)({ status: 429, description: "Temporarily locked due to repeated failed attempts" }),
+    __param(0, (0, common_1.Request)()),
+    __param(1, (0, common_1.Body)()),
+    __param(2, (0, common_1.Res)({ passthrough: true })),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [login_dto_1.LoginDto, Object]),
+    __metadata("design:paramtypes", [Object, login_dto_1.LoginDto, Object]),
     __metadata("design:returntype", Promise)
 ], AuthController.prototype, "login", null);
 __decorate([

@@ -14,11 +14,19 @@ export declare class AuthService {
     private readonly otpService;
     private readonly logger;
     private readonly loginAttempts;
-    private readonly MAX_LOGIN_ATTEMPTS;
-    private readonly LOGIN_LOCKOUT_MS;
+    private readonly LOCKOUT_SCHEDULE;
+    private readonly LOCKOUT_DECAY_MS;
+    private readonly stateFilePath;
     constructor(usersService: UsersService, jwtService: JwtService, configService: ConfigService, prisma: PrismaService, otpService: OtpService);
+    private getStageRule;
+    private isTrackableClientIp;
+    private loadLockoutState;
+    private persistLockoutState;
+    private normalizeOrRefreshRecord;
+    private buildLockoutException;
+    private clearLockoutKeys;
     register(dto: RegisterDto): Promise<any>;
-    login(dto: LoginDto): Promise<{
+    login(dto: LoginDto, clientIp?: string): Promise<{
         accessToken: string;
         user: {
             permissions: string[];

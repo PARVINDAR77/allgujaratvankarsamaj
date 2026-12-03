@@ -1,8 +1,11 @@
 import { Test, TestingModule } from "@nestjs/testing";
-import { ConflictException, UnauthorizedException } from "@nestjs/common";
+import { ConflictException, HttpException, HttpStatus, UnauthorizedException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcrypt";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
 import { Role, Status, ProfileStatus } from "@prisma/client";
 import { AuthService } from "./auth.service";
 import { UsersService } from "../users/users.service";
@@ -347,6 +350,265 @@ describe("AuthService Security & Regression Tests", () => {
           }),
         }),
       );
+    });
+  });
+
+  describe("Progressive Escalating Login Lockout (5->5m, 4->15m, 3->30m, 3->60m)", () => {
+    const testUser = {
+      id: "user-lock-1",
+      email: "admin.locktest@vankarsamaj.org",
+      phone: "9876500001",
+      passwordHash: "",
+      role: Role.ADMIN,
+      status: Status.ACTIVE,
+    };
+
+    beforeEach(() => {
+      testUser.passwordHash = storedHash;
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(testUser);
+      (usersService.findByPhone as jest.Mock).mockResolvedValue(null);
+      (prismaService.matrimonialProfile.findUnique as jest.Mock).mockResolvedValue(null);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("MUST lock for 5 minutes on 5th failed attempt, then 15 minutes after 4 failed attempts, then 30m (3), then 60m (3)", async () => {
+      let currentTime = 1_750_000_000_000;
+      jest.spyOn(Date, "now").mockImplementation(() => currentTime);
+
+      // Stage 0: Attempts 1..4 -> 401 with remainingAttempts 4, 3, 2, 1
+      for (let attempt = 1; attempt <= 4; attempt++) {
+        try {
+          await authService.login({ email: testUser.email, password: "bad" });
+          fail("Expected UnauthorizedException");
+        } catch (err: any) {
+          expect(err).toBeInstanceOf(UnauthorizedException);
+          const resp = err.getResponse();
+          expect(resp.remainingAttempts).toBe(5 - attempt);
+          expect(resp.maxAttempts).toBe(5);
+          expect(resp.nextLockoutMinutes).toBe(5);
+        }
+      }
+
+      // Stage 0: 5th attempt -> 429 locked for 5 minutes (300s)
+      try {
+        await authService.login({ email: testUser.email, password: "bad" });
+        fail("Expected 429 HttpException");
+      } catch (err: any) {
+        expect(err).toBeInstanceOf(HttpException);
+        expect(err.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+        const resp = err.getResponse();
+        expect(resp.lockoutStage).toBe(1);
+        expect(resp.lockoutDurationMinutes).toBe(5);
+        expect(resp.remainingSeconds).toBe(300);
+        expect(resp.remainingAttempts).toBe(0);
+      }
+
+      // Attempting even with valid password during lock MUST be blocked immediately with 429
+      currentTime += 60 * 1000; // 1 min elapsed (4 min remaining)
+      try {
+        await authService.login({ email: testUser.email, password: validPlainPassword });
+        fail("Expected 429 during active lock");
+      } catch (err: any) {
+        expect(err.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+        expect(err.getResponse().remainingSeconds).toBe(240);
+      }
+
+      // Advance past 5-minute lock -> Stage 1 (4 failed attempts -> 15 min lock)
+      currentTime += 5 * 60 * 1000;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          await authService.login({ email: testUser.email, password: "bad" });
+          fail("Expected 401 in stage 1");
+        } catch (err: any) {
+          expect(err).toBeInstanceOf(UnauthorizedException);
+          const resp = err.getResponse();
+          expect(resp.remainingAttempts).toBe(4 - attempt);
+          expect(resp.maxAttempts).toBe(4);
+          expect(resp.nextLockoutMinutes).toBe(15);
+          expect(resp.lockoutStage).toBe(1);
+        }
+      }
+
+      // 4th attempt in Stage 1 -> 15-minute lock (900s)
+      try {
+        await authService.login({ email: testUser.email, password: "bad" });
+        fail("Expected 429 for 15-min lock");
+      } catch (err: any) {
+        expect(err.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+        const resp = err.getResponse();
+        expect(resp.lockoutStage).toBe(2);
+        expect(resp.lockoutDurationMinutes).toBe(15);
+        expect(resp.remainingSeconds).toBe(900);
+      }
+
+      // Advance past 15-minute lock -> Stage 2 (3 failed attempts -> 30 min lock)
+      currentTime += 16 * 60 * 1000;
+      for (let i = 0; i < 2; i++) {
+        await expect(
+          authService.login({ email: testUser.email, password: "bad" }),
+        ).rejects.toThrow(UnauthorizedException);
+      }
+      try {
+        await authService.login({ email: testUser.email, password: "bad" });
+        fail("Expected 429 for 30-min lock");
+      } catch (err: any) {
+        expect(err.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+        expect(err.getResponse().lockoutStage).toBe(3);
+        expect(err.getResponse().lockoutDurationMinutes).toBe(30);
+        expect(err.getResponse().remainingSeconds).toBe(1800);
+      }
+
+      // Advance past 30-minute lock -> Stage 3 (3 failed attempts -> 60 min lock)
+      currentTime += 31 * 60 * 1000;
+      for (let i = 0; i < 2; i++) {
+        await expect(
+          authService.login({ email: testUser.email, password: "bad" }),
+        ).rejects.toThrow(UnauthorizedException);
+      }
+      try {
+        await authService.login({ email: testUser.email, password: "bad" });
+        fail("Expected 429 for 60-min lock");
+      } catch (err: any) {
+        expect(err.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+        expect(err.getResponse().lockoutStage).toBe(4);
+        expect(err.getResponse().lockoutDurationMinutes).toBe(60);
+        expect(err.getResponse().remainingSeconds).toBe(3600);
+      }
+
+      // Advance past 60-minute lock & login with valid password -> resets cleanly to Stage 0 (5 attempts)
+      currentTime += 61 * 60 * 1000;
+      const loginOk = await authService.login({
+        email: testUser.email,
+        password: validPlainPassword,
+      });
+      expect(loginOk.accessToken).toBe("mocked.jwt.token");
+
+      // Next single failure MUST be back at Stage 0 (4 remaining of 5, nextLockoutMinutes: 5)
+      try {
+        await authService.login({ email: testUser.email, password: "bad" });
+        fail("Expected 401 back at stage 0");
+      } catch (err: any) {
+        const resp = err.getResponse();
+        expect(resp.remainingAttempts).toBe(4);
+        expect(resp.maxAttempts).toBe(5);
+        expect(resp.lockoutStage).toBe(0);
+        expect(resp.nextLockoutMinutes).toBe(5);
+      }
+    });
+
+    it("MUST stop random-username spraying from the same real client IP (5 fails -> 5 min, 4 fails -> 15 min)", async () => {
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(null);
+      let currentTime = 1_750_100_000_000;
+      jest.spyOn(Date, "now").mockImplementation(() => currentTime);
+      const attackerIp = "203.0.113.42";
+
+      for (let i = 1; i <= 4; i++) {
+        await expect(
+          authService.login({ email: `fake${i}@attacker.test`, password: "wrong" }, attackerIp),
+        ).rejects.toThrow(UnauthorizedException);
+      }
+
+      // 5th distinct fake email from same IP MUST trigger 5-minute lock
+      try {
+        await authService.login({ email: "fake5@attacker.test", password: "wrong" }, attackerIp);
+        fail("Expected IP lockout on 5th failed attempt");
+      } catch (err: any) {
+        expect(err.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+        expect(err.getResponse().lockoutDurationMinutes).toBe(5);
+      }
+
+      // Expire 5-minute lock, next 4 distinct fake emails trigger 15-minute lock
+      currentTime += 6 * 60 * 1000;
+      for (let i = 6; i <= 8; i++) {
+        await expect(
+          authService.login({ email: `fake${i}@attacker.test`, password: "wrong" }, attackerIp),
+        ).rejects.toThrow(UnauthorizedException);
+      }
+      try {
+        await authService.login({ email: "fake9@attacker.test", password: "wrong" }, attackerIp);
+        fail("Expected 15-minute IP lockout on 4th attempt in Stage 1");
+      } catch (err: any) {
+        expect(err.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+        expect(err.getResponse().lockoutDurationMinutes).toBe(15);
+      }
+    });
+
+    it("MUST clear active account lockout after verified resetPassword", async () => {
+      for (let i = 0; i < 4; i++) {
+        await expect(
+          authService.login({ email: testUser.email, password: "wrong" }),
+        ).rejects.toThrow(UnauthorizedException);
+      }
+      await expect(
+        authService.login({ email: testUser.email, password: "wrong" }),
+      ).rejects.toThrow(HttpException);
+
+      await authService.resetPassword({
+        identifier: testUser.email,
+        code: "rst_mock_token_123",
+        newPassword: "BrandNewPassword123!",
+      });
+
+      const res = await authService.login({
+        email: testUser.email,
+        password: validPlainPassword,
+      });
+      expect(res.accessToken).toBe("mocked.jwt.token");
+    });
+
+    it("MUST persist lockout state across AuthService restarts when state file is configured", async () => {
+      const tmpStateFile = path.join(os.tmpdir(), `agvs_lockout_test_${Date.now()}.json`);
+      const persistedConfig = {
+        get: jest.fn().mockImplementation((key: string, def?: any) => {
+          if (key === "LOGIN_LOCKOUT_STATE_FILE") return tmpStateFile;
+          return def ?? "1d";
+        }),
+      };
+
+      const otpMock = {
+        consumeRegistrationToken: jest.fn().mockResolvedValue(true),
+      };
+
+      try {
+        const svc1 = new AuthService(
+          usersService as any,
+          jwtService as any,
+          persistedConfig as any,
+          prismaService,
+          otpMock as any,
+        );
+
+        for (let i = 0; i < 4; i++) {
+          await expect(
+            svc1.login({ email: testUser.email, password: "bad" }),
+          ).rejects.toThrow(UnauthorizedException);
+        }
+        await expect(
+          svc1.login({ email: testUser.email, password: "bad" }),
+        ).rejects.toThrow(HttpException);
+
+        // Simulate Node process restart by creating a brand new AuthService instance
+        const svc2 = new AuthService(
+          usersService as any,
+          jwtService as any,
+          persistedConfig as any,
+          prismaService,
+          otpMock as any,
+        );
+
+        try {
+          await svc2.login({ email: testUser.email, password: validPlainPassword });
+          fail("Expected restarted service to preserve active 5-min lockout");
+        } catch (err: any) {
+          expect(err.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+          expect(err.getResponse().lockoutDurationMinutes).toBe(5);
+        }
+      } finally {
+        if (fs.existsSync(tmpStateFile)) fs.unlinkSync(tmpStateFile);
+      }
     });
   });
 });

@@ -13,28 +13,82 @@ class AuthState {
   final AuthStatus status;
   final UserModel? user;
   final String? errorMessage;
+  final DateTime? lockedUntil;
+  final int? remainingSeconds;
+  final int? remainingAttempts;
+  final int? maxAttempts;
+  final int? lockoutStage;
+  final int? lockoutDurationMinutes;
+  final int? nextLockoutMinutes;
+  final bool isLoginLocked;
 
   const AuthState({
     required this.status,
     this.user,
     this.errorMessage,
+    this.lockedUntil,
+    this.remainingSeconds,
+    this.remainingAttempts,
+    this.maxAttempts,
+    this.lockoutStage,
+    this.lockoutDurationMinutes,
+    this.nextLockoutMinutes,
+    this.isLoginLocked = false,
   });
 
   factory AuthState.initial() => const AuthState(status: AuthStatus.initial);
   factory AuthState.authenticated(UserModel user) => AuthState(status: AuthStatus.authenticated, user: user);
   factory AuthState.unauthenticated() => const AuthState(status: AuthStatus.unauthenticated);
   factory AuthState.loading() => const AuthState(status: AuthStatus.loading);
-  factory AuthState.error(String message) => AuthState(status: AuthStatus.error, errorMessage: message);
+  factory AuthState.error(
+    String message, {
+    DateTime? lockedUntil,
+    int? remainingSeconds,
+    int? remainingAttempts,
+    int? maxAttempts,
+    int? lockoutStage,
+    int? lockoutDurationMinutes,
+    int? nextLockoutMinutes,
+    bool isLoginLocked = false,
+  }) =>
+      AuthState(
+        status: AuthStatus.error,
+        errorMessage: message,
+        lockedUntil: lockedUntil,
+        remainingSeconds: remainingSeconds,
+        remainingAttempts: remainingAttempts,
+        maxAttempts: maxAttempts,
+        lockoutStage: lockoutStage,
+        lockoutDurationMinutes: lockoutDurationMinutes,
+        nextLockoutMinutes: nextLockoutMinutes,
+        isLoginLocked: isLoginLocked,
+      );
 
   AuthState copyWith({
     AuthStatus? status,
     UserModel? user,
     String? errorMessage,
+    DateTime? lockedUntil,
+    int? remainingSeconds,
+    int? remainingAttempts,
+    int? maxAttempts,
+    int? lockoutStage,
+    int? lockoutDurationMinutes,
+    int? nextLockoutMinutes,
+    bool? isLoginLocked,
   }) {
     return AuthState(
       status: status ?? this.status,
       user: user ?? this.user,
       errorMessage: errorMessage ?? this.errorMessage,
+      lockedUntil: lockedUntil ?? this.lockedUntil,
+      remainingSeconds: remainingSeconds ?? this.remainingSeconds,
+      remainingAttempts: remainingAttempts ?? this.remainingAttempts,
+      maxAttempts: maxAttempts ?? this.maxAttempts,
+      lockoutStage: lockoutStage ?? this.lockoutStage,
+      lockoutDurationMinutes: lockoutDurationMinutes ?? this.lockoutDurationMinutes,
+      nextLockoutMinutes: nextLockoutMinutes ?? this.nextLockoutMinutes,
+      isLoginLocked: isLoginLocked ?? this.isLoginLocked,
     );
   }
 
@@ -203,6 +257,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
     }
   }
 
+  int? _parseInt(dynamic value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
+  }
+
   Future<bool> login(String email, String password) async {
     state = AuthState.loading();
     try {
@@ -218,6 +279,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       final token = response.data['accessToken'];
       if (token != null) {
         await _storage.saveToken(token);
+        await _storage.clearLoginLockout();
         var user = _decodeToken(token);
         final userData = response.data['user'];
         if (userData is Map<String, dynamic>) {
@@ -241,7 +303,46 @@ class AuthNotifier extends StateNotifier<AuthState> {
       return false;
     } on DioException catch (e) {
       final failure = _mapDioException(e);
-      state = AuthState.error(failure.message);
+      dynamic rawData = e.response?.data;
+      if (rawData is String) {
+        try {
+          rawData = jsonDecode(rawData);
+        } catch (_) {}
+      }
+      final Map<String, dynamic>? body = rawData is Map
+          ? Map<String, dynamic>.from(rawData)
+          : null;
+
+      final lockedUntilStr = body?['lockedUntil']?.toString();
+      final lockedUntil = lockedUntilStr != null ? DateTime.tryParse(lockedUntilStr) : null;
+      final remainingSeconds = _parseInt(body?['remainingSeconds']);
+      final remainingAttempts = _parseInt(body?['remainingAttempts']);
+      final maxAttempts = _parseInt(body?['maxAttempts']);
+      final lockoutStage = _parseInt(body?['lockoutStage']);
+      final lockoutDurationMinutes = _parseInt(body?['lockoutDurationMinutes']);
+      final nextLockoutMinutes = _parseInt(body?['nextLockoutMinutes']);
+
+      final isLocked = e.response?.statusCode == 429 ||
+          (lockedUntil != null && lockedUntil.isAfter(DateTime.now())) ||
+          (remainingSeconds != null && remainingSeconds > 0);
+
+      if (isLocked) {
+        final targetMs = lockedUntil?.millisecondsSinceEpoch ??
+            (DateTime.now().millisecondsSinceEpoch + ((remainingSeconds ?? 300) * 1000));
+        await _storage.saveLoginLockout(targetMs, lockoutStage ?? 1);
+      }
+
+      state = AuthState.error(
+        failure.message,
+        lockedUntil: lockedUntil,
+        remainingSeconds: remainingSeconds,
+        remainingAttempts: remainingAttempts,
+        maxAttempts: maxAttempts,
+        lockoutStage: lockoutStage,
+        lockoutDurationMinutes: lockoutDurationMinutes,
+        nextLockoutMinutes: nextLockoutMinutes,
+        isLoginLocked: isLocked,
+      );
       return false;
     } catch (e) {
       state = AuthState.error('An unexpected error occurred: $e');
@@ -551,6 +652,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         'code': code.trim(),
         'newPassword': newPassword,
       });
+      await _storage.clearLoginLockout();
       return {
         'success': true,
         'message': res.data['message'] ?? 'પાસવર્ડ સફળતાપૂર્વક બદલાઈ ગયો છે',

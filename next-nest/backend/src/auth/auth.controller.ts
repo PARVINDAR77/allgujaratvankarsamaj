@@ -148,11 +148,24 @@ export class AuthController {
   })
   @ApiResponse({ status: 400, description: "Validation failed" })
   @ApiResponse({ status: 401, description: "Invalid credentials" })
+  @ApiResponse({ status: 429, description: "Temporarily locked due to repeated failed attempts" })
   async login(
+    @Request() req: any,
     @Body() dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const authResult = await this.authService.login(dto);
+    const rawIp =
+      req?.headers?.["x-real-ip"] ||
+      req?.headers?.["cf-connecting-ip"] ||
+      req?.headers?.["x-forwarded-for"] ||
+      req?.socket?.remoteAddress ||
+      req?.ip ||
+      "";
+    const clientIp = Array.isArray(rawIp)
+      ? rawIp[0]
+      : String(rawIp).split(",")[0].trim();
+
+    const authResult = await this.authService.login(dto, clientIp);
 
     res.cookie("admin_token", authResult.accessToken, {
       httpOnly: true,

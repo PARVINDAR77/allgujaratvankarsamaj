@@ -15,6 +15,8 @@ const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 const jwt_1 = require("@nestjs/jwt");
 const bcrypt = require("bcrypt");
+const fs = require("fs");
+const path = require("path");
 const client_1 = require("@prisma/client");
 const prisma_service_1 = require("../prisma/prisma.service");
 const users_service_1 = require("../users/users.service");
@@ -28,8 +30,147 @@ let AuthService = AuthService_1 = class AuthService {
         this.otpService = otpService;
         this.logger = new common_1.Logger(AuthService_1.name);
         this.loginAttempts = new Map();
-        this.MAX_LOGIN_ATTEMPTS = 5;
-        this.LOGIN_LOCKOUT_MS = 15 * 60 * 1000;
+        this.LOCKOUT_SCHEDULE = [
+            { maxAttempts: 5, lockMinutes: 5 },
+            { maxAttempts: 4, lockMinutes: 15 },
+            { maxAttempts: 3, lockMinutes: 30 },
+            { maxAttempts: 3, lockMinutes: 60 },
+        ];
+        this.LOCKOUT_DECAY_MS = 24 * 60 * 60 * 1000;
+        const configuredPath = this.configService.get("LOGIN_LOCKOUT_STATE_FILE", "");
+        if (configuredPath) {
+            this.stateFilePath = configuredPath;
+        }
+        else if (process.env.NODE_ENV === "test") {
+            this.stateFilePath = null;
+        }
+        else {
+            this.stateFilePath = path.join(process.cwd(), ".runtime", "login_lockout_state.json");
+        }
+        this.loadLockoutState();
+    }
+    getStageRule(stage) {
+        const idx = Math.min(Math.max(0, stage), this.LOCKOUT_SCHEDULE.length - 1);
+        return this.LOCKOUT_SCHEDULE[idx];
+    }
+    isTrackableClientIp(ip) {
+        if (!ip)
+            return null;
+        const cleaned = ip.replace(/^::ffff:/i, "").trim().toLowerCase();
+        if (!cleaned)
+            return null;
+        if (cleaned === "127.0.0.1" ||
+            cleaned === "::1" ||
+            cleaned === "localhost" ||
+            cleaned === "::") {
+            return null;
+        }
+        return cleaned;
+    }
+    loadLockoutState() {
+        if (!this.stateFilePath)
+            return;
+        try {
+            if (!fs.existsSync(this.stateFilePath))
+                return;
+            const raw = fs.readFileSync(this.stateFilePath, "utf8");
+            const parsed = JSON.parse(raw);
+            const now = Date.now();
+            if (parsed && typeof parsed === "object") {
+                for (const [key, val] of Object.entries(parsed)) {
+                    const rec = val;
+                    if (!rec || typeof rec.lastAttemptAt !== "number")
+                        continue;
+                    const activeLock = rec.lockedUntil && rec.lockedUntil > now;
+                    const withinDecay = now - rec.lastAttemptAt < this.LOCKOUT_DECAY_MS;
+                    if (activeLock || withinDecay) {
+                        this.loginAttempts.set(key, {
+                            count: Number(rec.count) || 0,
+                            stage: Number(rec.stage) || 0,
+                            lockedUntil: rec.lockedUntil ? Number(rec.lockedUntil) : undefined,
+                            lastAttemptAt: Number(rec.lastAttemptAt),
+                        });
+                    }
+                }
+            }
+        }
+        catch (err) {
+            this.logger.warn(`Could not load login lockout state: ${err?.message || err}`);
+        }
+    }
+    persistLockoutState() {
+        if (!this.stateFilePath)
+            return;
+        try {
+            const now = Date.now();
+            const serializable = {};
+            for (const [key, rec] of this.loginAttempts.entries()) {
+                const activeLock = rec.lockedUntil && rec.lockedUntil > now;
+                const withinDecay = now - rec.lastAttemptAt < this.LOCKOUT_DECAY_MS;
+                if (activeLock || withinDecay) {
+                    serializable[key] = rec;
+                }
+                else {
+                    this.loginAttempts.delete(key);
+                }
+            }
+            const dir = path.dirname(this.stateFilePath);
+            if (!fs.existsSync(dir)) {
+                fs.mkdirSync(dir, { recursive: true });
+            }
+            const tmpFile = `${this.stateFilePath}.${process.pid}.${Date.now()}.tmp`;
+            fs.writeFileSync(tmpFile, JSON.stringify(serializable), "utf8");
+            fs.renameSync(tmpFile, this.stateFilePath);
+        }
+        catch (err) {
+            this.logger.warn(`Could not persist login lockout state: ${err?.message || err}`);
+        }
+    }
+    normalizeOrRefreshRecord(key, now) {
+        const rec = this.loginAttempts.get(key);
+        if (!rec)
+            return undefined;
+        if (rec.lockedUntil && now >= rec.lockedUntil) {
+            rec.lockedUntil = undefined;
+            if (now - rec.lastAttemptAt >= this.LOCKOUT_DECAY_MS) {
+                this.loginAttempts.delete(key);
+                return undefined;
+            }
+            this.loginAttempts.set(key, rec);
+            return rec;
+        }
+        if (!rec.lockedUntil && now - rec.lastAttemptAt >= this.LOCKOUT_DECAY_MS) {
+            this.loginAttempts.delete(key);
+            return undefined;
+        }
+        return rec;
+    }
+    buildLockoutException(lockedUntil, stage, lockDurationMinutes, maxAttempts) {
+        const now = Date.now();
+        const remainingSeconds = Math.max(1, Math.ceil((lockedUntil - now) / 1000));
+        const remainingMinutes = Math.max(1, Math.ceil(remainingSeconds / 60));
+        return new common_1.HttpException({
+            statusCode: common_1.HttpStatus.TOO_MANY_REQUESTS,
+            error: "LOGIN_LOCKED",
+            message: `વધુ પડતા ખોટા લોગિન પ્રયાસોના કારણે લોગિન ${lockDurationMinutes} મિનિટ માટે લોક થયેલ છે. કૃપા કરીને ${remainingMinutes} મિનિટ પછી ફરી પ્રયાસ કરો. (Login temporarily locked for ${lockDurationMinutes} minutes due to multiple failed attempts. Please try again in ${remainingMinutes} minute${remainingMinutes > 1 ? "s" : ""}.)`,
+            lockedUntil: new Date(lockedUntil).toISOString(),
+            remainingSeconds,
+            remainingAttempts: 0,
+            maxAttempts,
+            lockoutStage: stage,
+            lockoutDurationMinutes: lockDurationMinutes,
+        }, common_1.HttpStatus.TOO_MANY_REQUESTS);
+    }
+    clearLockoutKeys(keys) {
+        let changed = false;
+        for (const key of keys) {
+            if (key && this.loginAttempts.delete(key)) {
+                changed = true;
+            }
+        }
+        if (changed) {
+            this.persistLockoutState();
+        }
     }
     async register(dto) {
         let isEmailVerified = true;
@@ -97,33 +238,94 @@ let AuthService = AuthService_1 = class AuthService {
             profileStatus: "NOT_CREATED",
         };
     }
-    async login(dto) {
+    async login(dto, clientIp) {
         const targetKey = (dto.phone || dto.email || "").trim().toLowerCase();
-        if (targetKey) {
-            const attempt = this.loginAttempts.get(targetKey);
-            if (attempt?.lockedUntil) {
-                if (Date.now() < attempt.lockedUntil) {
-                    const remainingMinutes = Math.ceil((attempt.lockedUntil - Date.now()) / 60000);
-                    throw new common_1.HttpException({
-                        statusCode: common_1.HttpStatus.TOO_MANY_REQUESTS,
-                        error: "Too Many Requests",
-                        message: `વધુ પડતા અમાન્ય લોગિન પ્રયાસોના કારણે એકાઉન્ટ થોડા સમય માટે લોક થયેલ છે. કૃપા કરીને ${remainingMinutes} મિનિટ પછી ફરી પ્રયાસ કરો. (Account temporarily locked due to multiple failed login attempts. Please try again in ${remainingMinutes} minutes.)`,
-                    }, common_1.HttpStatus.TOO_MANY_REQUESTS);
-                }
-                else {
-                    this.loginAttempts.delete(targetKey);
+        const trackableIp = this.isTrackableClientIp(clientIp);
+        const trackingKeys = [];
+        if (targetKey)
+            trackingKeys.push(`acct:${targetKey}`);
+        if (trackableIp)
+            trackingKeys.push(`ip:${trackableIp}`);
+        const now = Date.now();
+        let longestActiveLock = null;
+        for (const key of trackingKeys) {
+            const rec = this.normalizeOrRefreshRecord(key, now);
+            if (rec?.lockedUntil && now < rec.lockedUntil) {
+                const appliedRule = this.getStageRule(Math.max(0, rec.stage - 1));
+                if (!longestActiveLock || rec.lockedUntil > longestActiveLock.lockedUntil) {
+                    longestActiveLock = {
+                        lockedUntil: rec.lockedUntil,
+                        stage: rec.stage,
+                        lockMinutes: appliedRule.lockMinutes,
+                        maxAttempts: appliedRule.maxAttempts,
+                    };
                 }
             }
         }
-        const recordFailedAttempt = () => {
-            if (!targetKey)
-                return;
-            const current = this.loginAttempts.get(targetKey) || { count: 0 };
-            current.count += 1;
-            if (current.count >= this.MAX_LOGIN_ATTEMPTS) {
-                current.lockedUntil = Date.now() + this.LOGIN_LOCKOUT_MS;
+        if (longestActiveLock) {
+            throw this.buildLockoutException(longestActiveLock.lockedUntil, longestActiveLock.stage, longestActiveLock.lockMinutes, longestActiveLock.maxAttempts);
+        }
+        const recordFailedAttemptAndThrow = () => {
+            const failNow = Date.now();
+            let triggeredLock = null;
+            let strictestRemaining = null;
+            for (const key of trackingKeys) {
+                const existing = this.normalizeOrRefreshRecord(key, failNow);
+                const rec = existing
+                    ? { ...existing }
+                    : { count: 0, stage: 0, lastAttemptAt: failNow };
+                const rule = this.getStageRule(rec.stage);
+                rec.count += 1;
+                rec.lastAttemptAt = failNow;
+                if (rec.count >= rule.maxAttempts) {
+                    const lockedUntil = failNow + rule.lockMinutes * 60 * 1000;
+                    const nextStage = Math.min(rec.stage + 1, this.LOCKOUT_SCHEDULE.length);
+                    rec.lockedUntil = lockedUntil;
+                    rec.stage = nextStage;
+                    rec.count = 0;
+                    this.loginAttempts.set(key, rec);
+                    if (!triggeredLock || lockedUntil > triggeredLock.lockedUntil) {
+                        triggeredLock = {
+                            lockedUntil,
+                            stage: nextStage,
+                            lockMinutes: rule.lockMinutes,
+                            maxAttempts: rule.maxAttempts,
+                        };
+                    }
+                }
+                else {
+                    this.loginAttempts.set(key, rec);
+                    const remaining = Math.max(1, rule.maxAttempts - rec.count);
+                    if (!strictestRemaining || remaining < strictestRemaining.remainingAttempts) {
+                        strictestRemaining = {
+                            remainingAttempts: remaining,
+                            maxAttempts: rule.maxAttempts,
+                            stage: rec.stage,
+                            nextLockMinutes: rule.lockMinutes,
+                        };
+                    }
+                }
             }
-            this.loginAttempts.set(targetKey, current);
+            if (trackingKeys.length > 0) {
+                this.persistLockoutState();
+            }
+            if (triggeredLock) {
+                throw this.buildLockoutException(triggeredLock.lockedUntil, triggeredLock.stage, triggeredLock.lockMinutes, triggeredLock.maxAttempts);
+            }
+            if (strictestRemaining) {
+                const rem = strictestRemaining.remainingAttempts;
+                const lockMins = strictestRemaining.nextLockMinutes;
+                throw new common_1.UnauthorizedException({
+                    statusCode: common_1.HttpStatus.UNAUTHORIZED,
+                    error: "UNAUTHORIZED",
+                    message: `અમાન્ય ઓળખપત્ર. ${rem} પ્રયાસ બાકી છે (${lockMins} મિનિટ લોક પહેલાં) (Invalid email/phone or password. ${rem} attempt${rem > 1 ? "s" : ""} remaining before ${lockMins}-minute lock.)`,
+                    remainingAttempts: rem,
+                    maxAttempts: strictestRemaining.maxAttempts,
+                    lockoutStage: strictestRemaining.stage,
+                    nextLockoutMinutes: lockMins,
+                });
+            }
+            throw new common_1.UnauthorizedException("અમાન્ય ઓળખપત્ર (Invalid email/phone or password)");
         };
         let user = dto.phone
             ? await this.usersService.findByPhone(dto.phone)
@@ -132,20 +334,21 @@ let AuthService = AuthService_1 = class AuthService {
             user = await this.usersService.findByEmail(dto.email);
         }
         if (!user) {
-            recordFailedAttempt();
-            throw new common_1.UnauthorizedException("અમાન્ય ઓળખપત્ર (Invalid email/phone or password)");
+            recordFailedAttemptAndThrow();
         }
         const isPasswordValid = await bcrypt.compare(dto.password, user.passwordHash);
         if (!isPasswordValid) {
-            recordFailedAttempt();
-            throw new common_1.UnauthorizedException("અમાન્ય ઓળખપત્ર (Invalid email/phone or password)");
-        }
-        if (targetKey) {
-            this.loginAttempts.delete(targetKey);
+            recordFailedAttemptAndThrow();
         }
         if (user.status !== "ACTIVE") {
             throw new common_1.UnauthorizedException("આ એકાઉન્ટ નિષ્ક્રિય છે (Account is deactivated)");
         }
+        const keysToReset = [...trackingKeys];
+        if (user.email)
+            keysToReset.push(`acct:${user.email.trim().toLowerCase()}`);
+        if (user.phone)
+            keysToReset.push(`acct:${user.phone.trim().toLowerCase()}`);
+        this.clearLockoutKeys(keysToReset);
         const profile = await this.prisma.matrimonialProfile.findUnique({
             where: { userId: user.id },
         });
@@ -267,6 +470,12 @@ let AuthService = AuthService_1 = class AuthService {
             where: { id: user.id },
             data: { passwordHash },
         });
+        const resetKeys = [`acct:${rawIdentifier.toLowerCase()}`];
+        if (user.email)
+            resetKeys.push(`acct:${user.email.trim().toLowerCase()}`);
+        if (user.phone)
+            resetKeys.push(`acct:${user.phone.trim().toLowerCase()}`);
+        this.clearLockoutKeys(resetKeys);
         return {
             success: true,
             message: "તમારો પાસવર્ડ સફળતાપૂર્વક બદલાઈ ગયો છે. હવે તમે નવા પાસવર્ડથી લોગિન કરી શકો છો (Password has been reset successfully. You can now login.)",

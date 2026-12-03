@@ -65,7 +65,7 @@ export declare class AuthController {
         message: string;
     }>;
     register(dto: RegisterDto): Promise<any>;
-    login(dto: LoginDto, res: Response): Promise<{
+    login(req: any, dto: LoginDto, res: Response): Promise<{
         message: string;
         user: {
             permissions: string[];

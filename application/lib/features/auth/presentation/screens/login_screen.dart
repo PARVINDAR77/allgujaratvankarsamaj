@@ -18,30 +18,225 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _passwordController = TextEditingController();
   bool _isLoading = false;
   bool _obscureDesktopPassword = true;
-  bool _rememberMe = true;
+
+  // Progressive login lockout UI mirror (server enforces authoritative lock)
+  int? _lockedUntilMs;
+  int _remainingLockSeconds = 0;
+  int _lockoutStage = 0;
+  String? _attemptsWarning;
+  Timer? _lockoutTimer;
+  void Function(void Function())? _activeDialogSetState;
+
+  bool get _isLoginLocked => _remainingLockSeconds > 0;
+
+  String get _formattedLockoutTime {
+    final secs = _remainingLockSeconds < 0 ? 0 : _remainingLockSeconds;
+    final mins = secs ~/ 60;
+    final rem = secs % 60;
+    return '${mins.toString().padLeft(2, '0')}:${rem.toString().padLeft(2, '0')}';
+  }
 
   @override
   void initState() {
     super.initState();
-    _loadRememberedCredentials();
+    _initializeManualLoginSecurity();
   }
 
-  Future<void> _loadRememberedCredentials() async {
+  Future<void> _initializeManualLoginSecurity() async {
     final storage = ref.read(secureStorageServiceProvider);
-    final data = await storage.getRememberedIdentifier();
+    await storage.clearRememberedIdentifier();
+    final activeLockout = await storage.getLoginLockout();
+    if (!mounted) return;
+    _emailController.clear();
+    _passwordController.clear();
+    if (activeLockout != null) {
+      final lockedUntilMs = activeLockout['lockedUntilMs'];
+      final stage = activeLockout['stage'] ?? 1;
+      if (lockedUntilMs != null && lockedUntilMs > DateTime.now().millisecondsSinceEpoch) {
+        _startLockoutCountdown(lockedUntilMs, stage, persist: false);
+      }
+    }
+  }
+
+  void _startLockoutCountdown(int lockedUntilMs, int stage, {bool persist = true}) {
+    _lockoutTimer?.cancel();
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final diffSeconds = ((lockedUntilMs - nowMs) / 1000).ceil();
+    if (diffSeconds <= 0) {
+      _clearLockoutState();
+      return;
+    }
+
+    if (persist) {
+      ref.read(secureStorageServiceProvider).saveLoginLockout(lockedUntilMs, stage);
+    }
+
     if (mounted) {
       setState(() {
-        _rememberMe = data['enabled'] as bool;
-        final savedId = data['identifier'] as String;
-        if (_rememberMe && savedId.isNotEmpty) {
-          _emailController.text = savedId;
-        }
+        _lockedUntilMs = lockedUntilMs;
+        _remainingLockSeconds = diffSeconds;
+        _lockoutStage = stage;
+        _attemptsWarning = null;
       });
+      _activeDialogSetState?.call(() {});
     }
+
+    _lockoutTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted || _lockedUntilMs == null) {
+        timer.cancel();
+        return;
+      }
+      final rem = ((_lockedUntilMs! - DateTime.now().millisecondsSinceEpoch) / 1000).ceil();
+      if (rem <= 0) {
+        timer.cancel();
+        _clearLockoutState();
+      } else {
+        setState(() {
+          _remainingLockSeconds = rem;
+        });
+        _activeDialogSetState?.call(() {});
+      }
+    });
+  }
+
+  void _clearLockoutState({bool clearStorage = true}) {
+    _lockoutTimer?.cancel();
+    _lockoutTimer = null;
+    if (clearStorage) {
+      ref.read(secureStorageServiceProvider).clearLoginLockout();
+    }
+    if (mounted) {
+      setState(() {
+        _lockedUntilMs = null;
+        _remainingLockSeconds = 0;
+        _lockoutStage = 0;
+      });
+      _activeDialogSetState?.call(() {});
+    }
+  }
+
+  Widget _buildLockoutBanner({bool darkTheme = false}) {
+    if (!_isLoginLocked) return const SizedBox.shrink();
+    final stageLabel = _lockoutStage > 0 ? ' (Level $_lockoutStage)' : '';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: darkTheme ? Colors.red.withValues(alpha: 0.18) : const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: darkTheme ? Colors.redAccent : const Color(0xFFFCA5A5),
+          width: 1.2,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.lock_clock_rounded,
+            color: darkTheme ? Colors.redAccent : const Color(0xFFB91C1C),
+            size: 22,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'લોગિન સુરક્ષા માટે લોક છે$stageLabel',
+                        style: TextStyle(
+                          color: darkTheme ? Colors.redAccent : const Color(0xFF991B1B),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: darkTheme ? Colors.redAccent.withValues(alpha: 0.25) : const Color(0xFFFEE2E2),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: darkTheme ? Colors.redAccent : const Color(0xFFF87171),
+                        ),
+                      ),
+                      child: Text(
+                        _formattedLockoutTime,
+                        style: TextStyle(
+                          color: darkTheme ? Colors.white : const Color(0xFF991B1B),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Login temporarily locked due to failed attempts. Please wait $_formattedLockoutTime or use Forgot Password.',
+                  style: TextStyle(
+                    color: darkTheme ? Colors.white70 : const Color(0xFF7F1D1D),
+                    fontSize: 11.5,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAttemptsWarningBanner({bool darkTheme = false}) {
+    if (_isLoginLocked || _attemptsWarning == null || _attemptsWarning!.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: darkTheme ? Colors.orange.withValues(alpha: 0.16) : const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: darkTheme ? Colors.orangeAccent : const Color(0xFFFCD34D),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.warning_amber_rounded,
+            color: darkTheme ? Colors.orangeAccent : const Color(0xFFB45309),
+            size: 19,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _attemptsWarning!,
+              style: TextStyle(
+                color: darkTheme ? Colors.orangeAccent : const Color(0xFF92400E),
+                fontSize: 12,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   void dispose() {
+    _lockoutTimer?.cancel();
+    _activeDialogSetState = null;
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -49,6 +244,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> _performLogin([String? email, String? password]) async {
     if (_isLoading) return;
+
+    if (_isLoginLocked) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'સુરક્ષા માટે લોગિન અસ્થાયી રૂપે લોક છે. કૃપા કરીને $_formattedLockoutTime પછી ફરી પ્રયાસ કરો. (Login locked for $_formattedLockoutTime)',
+          ),
+          backgroundColor: Colors.redAccent,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
 
     final inputEmail = (email ?? _emailController.text).trim().toLowerCase();
     final inputPassword = (password ?? _passwordController.text);
@@ -75,7 +283,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _attemptsWarning = null;
+    });
 
     try {
       final success = await ref.read(authNotifierProvider.notifier).login(
@@ -86,12 +297,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       if (mounted) {
         setState(() => _isLoading = false);
         if (success) {
-          // Tell OS Autofill (Android/iOS) to prompt saving password if entered manually
-          TextInput.finishAutofillContext(shouldSave: true);
+          // Never prompt browser/OS to save credentials; manual entry is enforced
+          TextInput.finishAutofillContext(shouldSave: false);
 
-          // Save or clear remembered identifier
           final storage = ref.read(secureStorageServiceProvider);
-          await storage.saveRememberedIdentifier(inputEmail, _rememberMe);
+          await storage.clearRememberedIdentifier();
+          if (!mounted) return;
+          _clearLockoutState();
+          _passwordController.clear();
 
           final currentUser = ref.read(authNotifierProvider).user;
           if (currentUser != null && !currentUser.hasProfile) {
@@ -102,7 +315,31 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             context.go('/main-poster');
           }
         } else {
-          final errorMsg = ref.read(authNotifierProvider).errorMessage ?? 'લોગિન નિષ્ફળ';
+          // Always wipe and re-mask password after failed attempt
+          _passwordController.clear();
+          final authState = ref.read(authNotifierProvider);
+          final errorMsg = authState.errorMessage ?? 'લોગિન નિષ્ફળ';
+
+          setState(() {
+            _obscureDesktopPassword = true;
+          });
+
+          if (authState.isLoginLocked ||
+              (authState.remainingSeconds != null && authState.remainingSeconds! > 0) ||
+              authState.lockedUntil != null) {
+            final nowMs = DateTime.now().millisecondsSinceEpoch;
+            final targetMs = authState.lockedUntil?.millisecondsSinceEpoch ??
+                (nowMs + ((authState.remainingSeconds ?? 300) * 1000));
+            _startLockoutCountdown(targetMs, authState.lockoutStage ?? 1);
+          } else if (authState.remainingAttempts != null) {
+            final remAttempts = authState.remainingAttempts!;
+            final nextLockMins = authState.nextLockoutMinutes ?? 5;
+            setState(() {
+              _attemptsWarning =
+                  'ખોટું ઈમેલ/મોબાઈલ અથવા પાસવર્ડ. લોક થતાં પહેલાં $remAttempts પ્રયાસ બાકી છે ($nextLockMins મિનિટ લોક લાગુ થશે).\nInvalid credentials. $remAttempts attempt${remAttempts == 1 ? '' : 's'} left before $nextLockMins-min lock.';
+            });
+          }
+
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(errorMsg),
@@ -113,7 +350,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
+        _passwordController.clear();
+        setState(() {
+          _isLoading = false;
+          _obscureDesktopPassword = true;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('અણધારી ભૂલ: $e'),
@@ -125,201 +366,178 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   void _showCustomLoginDialog() {
-    if (!_rememberMe) {
-      _emailController.clear();
-    }
+    _emailController.clear();
     _passwordController.clear();
     bool obscurePassword = true;
-    bool dialogRememberMe = _rememberMe;
 
     showDialog(
       context: context,
       builder: (dialogCtx) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF041126),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFFD4AF37), width: 1.5),
-          ),
-          title: const Row(
-            children: [
-              Icon(Icons.lock_person_outlined, color: Color(0xFFD4AF37), size: 24),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Account Login (લોગિન)',
-                  style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold, fontSize: 18),
-                ),
-              ),
-            ],
-          ),
-          content: AutofillGroup(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+        builder: (context, setDialogState) {
+          _activeDialogSetState = setDialogState;
+          return AlertDialog(
+            backgroundColor: const Color(0xFF041126),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: Color(0xFFD4AF37), width: 1.5),
+            ),
+            title: const Row(
               children: [
-                const Text(
-                  'તમારું ઈમેલ/મોબાઇલ અને પાસવર્ડ દાખલ કરો:',
-                  style: TextStyle(color: Colors.white70, fontSize: 12),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
-                  autocorrect: false,
-                  autofillHints: const [
-                    AutofillHints.username,
-                    AutofillHints.email,
-                    AutofillHints.telephoneNumber,
-                  ],
-                  style: const TextStyle(color: Colors.white),
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.email_outlined, color: Color(0xFFD4AF37), size: 20),
-                    labelText: 'Email Address / Mobile (ઈમેલ / મોબાઇલ)',
-                    hintText: 'example@gmail.com / 9876543210',
-                    labelStyle: TextStyle(color: Colors.white70),
-                    hintStyle: TextStyle(color: Colors.white30, fontSize: 13),
-                    enabledBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: Color(0xFFD4AF37)),
-                    ),
-                    focusedBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: Colors.amberAccent, width: 2),
-                    ),
+                Icon(Icons.lock_person_outlined, color: Color(0xFFD4AF37), size: 24),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Account Login (લોગિન)',
+                    style: TextStyle(color: Color(0xFFD4AF37), fontWeight: FontWeight.bold, fontSize: 18),
                   ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _passwordController,
-                  obscureText: obscurePassword,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  autofillHints: const [AutofillHints.password],
-                  style: const TextStyle(color: Colors.white),
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.lock_outline, color: Color(0xFFD4AF37), size: 20),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        obscurePassword ? Icons.visibility_off : Icons.visibility,
-                        color: Colors.white60,
-                        size: 20,
-                      ),
-                      onPressed: () {
-                        setDialogState(() {
-                          obscurePassword = !obscurePassword;
-                        });
-                      },
-                    ),
-                    labelText: 'Password (પાસવર્ડ)',
-                    hintText: '••••••••',
-                    labelStyle: const TextStyle(color: Colors.white70),
-                    hintStyle: const TextStyle(color: Colors.white30, fontSize: 13),
-                    enabledBorder: const UnderlineInputBorder(
-                      borderSide: BorderSide(color: Color(0xFFD4AF37)),
-                    ),
-                    focusedBorder: const UnderlineInputBorder(
-                      borderSide: BorderSide(color: Colors.amberAccent, width: 2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    InkWell(
-                      onTap: () {
-                        setDialogState(() {
-                          dialogRememberMe = !dialogRememberMe;
-                        });
-                      },
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: Checkbox(
-                              value: dialogRememberMe,
-                              activeColor: const Color(0xFFD4AF37),
-                              checkColor: const Color(0xFF041126),
-                              side: const BorderSide(color: Color(0xFFD4AF37), width: 1.2),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                              onChanged: (val) {
-                                setDialogState(() {
-                                  dialogRememberMe = val ?? true;
-                                });
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          const Text(
-                            'Remember me',
-                            style: TextStyle(color: Colors.white70, fontSize: 11.5),
-                          ),
-                        ],
-                      ),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        Navigator.pop(dialogCtx);
-                        _showForgotPasswordDialog();
-                      },
-                      style: TextButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        minimumSize: const Size(50, 28),
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                      child: const Text(
-                        'Forgot Password? (પાસવર્ડ ભૂલી ગયા છો?)',
-                        style: TextStyle(
-                          color: Color(0xFFD4AF37),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          decoration: TextDecoration.underline,
-                        ),
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('Cancel (રદ કરો)', style: TextStyle(color: Colors.white60)),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                final emailText = _emailController.text.trim();
-                final passText = _passwordController.text;
-
-                if (emailText.isEmpty || passText.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('કૃપા કરીને ઈમેલ અને પાસવર્ડ દાખલ કરો (Please enter email & password)'),
-                      backgroundColor: Colors.orangeAccent,
-                      duration: Duration(seconds: 2),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildLockoutBanner(darkTheme: true),
+                  _buildAttemptsWarningBanner(darkTheme: true),
+                  const Text(
+                    'તમારું ઈમેલ/મોબાઇલ અને પાસવર્ડ જાતે દાખલ કરો:',
+                    style: TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _emailController,
+                    enabled: !_isLoginLocked,
+                    keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    autofillHints: null,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.email_outlined, color: Color(0xFFD4AF37), size: 20),
+                      labelText: 'Email Address / Mobile (ઈમેલ / મોબાઇલ)',
+                      hintText: 'example@gmail.com / 9876543210',
+                      labelStyle: TextStyle(color: Colors.white70),
+                      hintStyle: TextStyle(color: Colors.white30, fontSize: 13),
+                      enabledBorder: UnderlineInputBorder(
+                        borderSide: BorderSide(color: Color(0xFFD4AF37)),
+                      ),
+                      focusedBorder: UnderlineInputBorder(
+                        borderSide: BorderSide(color: Colors.amberAccent, width: 2),
+                      ),
                     ),
-                  );
-                  return;
-                }
-
-                Navigator.pop(dialogCtx);
-                setState(() => _rememberMe = dialogRememberMe);
-                _performLogin(emailText, passText);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1565C0),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _passwordController,
+                    enabled: !_isLoginLocked,
+                    obscureText: obscurePassword,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    autofillHints: null,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.lock_outline, color: Color(0xFFD4AF37), size: 20),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          obscurePassword ? Icons.visibility_off : Icons.visibility,
+                          color: Colors.white60,
+                          size: 20,
+                        ),
+                        onPressed: _isLoginLocked
+                            ? null
+                            : () {
+                                setDialogState(() {
+                                  obscurePassword = !obscurePassword;
+                                });
+                              },
+                      ),
+                      labelText: 'Password (પાસવર્ડ)',
+                      hintText: '••••••••',
+                      labelStyle: const TextStyle(color: Colors.white70),
+                      hintStyle: const TextStyle(color: Colors.white30, fontSize: 13),
+                      enabledBorder: const UnderlineInputBorder(
+                        borderSide: BorderSide(color: Color(0xFFD4AF37)),
+                      ),
+                      focusedBorder: const UnderlineInputBorder(
+                        borderSide: BorderSide(color: Colors.amberAccent, width: 2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      TextButton(
+                        onPressed: () {
+                          Navigator.pop(dialogCtx);
+                          _showForgotPasswordDialog();
+                        },
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          minimumSize: const Size(50, 28),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text(
+                          'Forgot Password? (પાસવર્ડ ભૂલી ગયા છો?)',
+                          style: TextStyle(
+                            color: Color(0xFFD4AF37),
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              child: const Text('Login (લોગિન)', style: TextStyle(fontWeight: FontWeight.bold)),
             ),
-          ],
-        ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogCtx),
+                child: const Text('Cancel (રદ કરો)', style: TextStyle(color: Colors.white60)),
+              ),
+              ElevatedButton(
+                onPressed: _isLoginLocked
+                    ? null
+                    : () {
+                        final emailText = _emailController.text.trim();
+                        final passText = _passwordController.text;
+
+                        if (emailText.isEmpty || passText.isEmpty) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('કૃપા કરીને ઈમેલ અને પાસવર્ડ દાખલ કરો (Please enter email & password)'),
+                              backgroundColor: Colors.orangeAccent,
+                              duration: Duration(seconds: 2),
+                            ),
+                          );
+                          return;
+                        }
+
+                        Navigator.pop(dialogCtx);
+                        _performLogin(emailText, passText);
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF1565C0),
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: Colors.blueGrey.shade700,
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+                child: Text(
+                  _isLoginLocked ? 'Locked ($_formattedLockoutTime)' : 'Login (લોગિન)',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          );
+        },
       ),
-    );
+    ).whenComplete(() {
+      _activeDialogSetState = null;
+    });
   }
 
   void _showForgotPasswordDialog() {
@@ -764,6 +982,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               Navigator.pop(resetCtx);
                             }
                             if (mounted) {
+                              _clearLockoutState();
                               ScaffoldMessenger.of(context).showSnackBar(
                                 const SnackBar(
                                   content: Text('પાસવર્ડ સફળતાપૂર્વક બદલાઈ ગયો છે! હવે લોગિન થઈ રહ્યું છે...'),
@@ -873,12 +1092,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget _buildRightLoginPanel(BuildContext context, {bool isScrollable = true}) {
     final formContent = ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 460),
-      child: AutofillGroup(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Top-Right: Don't have an account? Register Button
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // Top-Right: Don't have an account? Register Button
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
@@ -934,18 +1152,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ),
           ),
 
-          const SizedBox(height: 22),
+          const SizedBox(height: 20),
 
-          // Mobile Number or Email Input Field
+          _buildLockoutBanner(darkTheme: false),
+          _buildAttemptsWarningBanner(darkTheme: false),
+
+          // Mobile Number or Email Input Field (manual entry only — no autofill)
           TextField(
             controller: _emailController,
+            enabled: !_isLoading && !_isLoginLocked,
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
-            autofillHints: const [
-              AutofillHints.username,
-              AutofillHints.email,
-              AutofillHints.telephoneNumber,
-            ],
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: null,
             style: const TextStyle(color: Color(0xFF1F2937), fontSize: 14.5),
             decoration: InputDecoration(
               prefixIcon: const Padding(
@@ -956,7 +1176,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               hintText: 'Mobile Number or Email',
               hintStyle: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 14),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: _isLoginLocked ? const Color(0xFFF3F4F6) : Colors.white,
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
@@ -975,14 +1195,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
           const SizedBox(height: 14),
 
-          // Password Input Field
+          // Password Input Field (manual entry only — no autofill)
           TextField(
             controller: _passwordController,
+            enabled: !_isLoading && !_isLoginLocked,
             obscureText: _obscureDesktopPassword,
             textInputAction: TextInputAction.done,
-            autofillHints: const [AutofillHints.password],
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: null,
             onSubmitted: (_) {
-              if (!_isLoading) _performLogin();
+              if (!_isLoading && !_isLoginLocked) _performLogin();
             },
             style: const TextStyle(color: Color(0xFF1F2937), fontSize: 14.5),
             decoration: InputDecoration(
@@ -998,16 +1221,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   color: const Color(0xFF74819B),
                   size: 20,
                 ),
-                onPressed: () {
-                  setState(() {
-                    _obscureDesktopPassword = !_obscureDesktopPassword;
-                  });
-                },
+                onPressed: (_isLoading || _isLoginLocked)
+                    ? null
+                    : () {
+                        setState(() {
+                          _obscureDesktopPassword = !_obscureDesktopPassword;
+                        });
+                      },
               ),
               hintText: 'Password',
               hintStyle: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 14),
               filled: true,
-              fillColor: Colors.white,
+              fillColor: _isLoginLocked ? const Color(0xFFF3F4F6) : Colors.white,
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(8),
@@ -1026,39 +1251,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
           const SizedBox(height: 12),
 
-          // Remember me & Forgot Password Row
+          // Forgot Password Row (Remember me intentionally removed for manual security)
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              InkWell(
-                onTap: () => setState(() => _rememberMe = !_rememberMe),
-                borderRadius: BorderRadius.circular(4),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: Checkbox(
-                        value: _rememberMe,
-                        activeColor: const Color(0xFFA4143D),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-                        side: const BorderSide(color: Color(0xFFD5DCE7), width: 1.5),
-                        onChanged: (val) => setState(() => _rememberMe = val ?? true),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Remember me',
-                      style: TextStyle(
-                        color: Color(0xFF374151),
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
               TextButton(
                 onPressed: _showForgotPasswordDialog,
                 style: TextButton.styleFrom(
@@ -1082,11 +1278,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
           // Full-width Deep Maroon Login Button
           ElevatedButton(
-            onPressed: _isLoading ? null : () => _performLogin(),
+            onPressed: (_isLoading || _isLoginLocked) ? null : () => _performLogin(),
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFFA4143D),
               foregroundColor: Colors.white,
-              disabledBackgroundColor: const Color(0x99A4143D),
+              disabledBackgroundColor: _isLoginLocked
+                  ? const Color(0xFF9CA3AF)
+                  : const Color(0x99A4143D),
               padding: const EdgeInsets.symmetric(vertical: 14),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               elevation: 0,
@@ -1097,21 +1295,37 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     height: 22,
                     child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
                   )
-                : const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'Login',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.3,
-                        ),
+                : _isLoginLocked
+                    ? Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.lock_clock, size: 18),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Locked ($_formattedLockoutTime)',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ],
+                      )
+                    : const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            'Login',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                          SizedBox(width: 8),
+                          Icon(Icons.arrow_forward, size: 18),
+                        ],
                       ),
-                      SizedBox(width: 8),
-                      Icon(Icons.arrow_forward, size: 18),
-                    ],
-                  ),
           ),
 
           const SizedBox(height: 24),
@@ -1158,7 +1372,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             ],
           ),
         ],
-      ),
       ),
     );
 

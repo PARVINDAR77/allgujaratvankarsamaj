@@ -299,15 +299,61 @@ export interface PaginatedResult<T> {
   };
 }
 
+export interface LoginErrorMetadata extends Error {
+  statusCode?: number;
+  code?: string;
+  lockedUntil?: string;
+  remainingSeconds?: number;
+  remainingAttempts?: number;
+  maxAttempts?: number;
+  lockoutStage?: number;
+  lockoutDurationMinutes?: number;
+  nextLockoutMinutes?: number;
+}
+
 export const adminApi = {
   async login(email: string, password: string): Promise<{ message: string; user: any; accessToken?: string }> {
-    const res = await adminFetch(`${API_BASE_URL}/auth/login`, {
+    const res = await fetch(`${API_BASE_URL}/auth/login`, {
       method: "POST",
+      credentials: "include",
+      headers: {
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ email, password }),
     });
     if (!res.ok) {
       const errorData = await res.json().catch(() => ({}));
-      throw new Error(errorData.message || `HTTP error! status: ${res.status}`);
+      const err: LoginErrorMetadata = new Error(
+        errorData.message || `HTTP error! status: ${res.status}`,
+      );
+      err.statusCode = res.status;
+      err.code = errorData.code;
+      err.lockedUntil = errorData.lockedUntil;
+      err.remainingSeconds =
+        typeof errorData.remainingSeconds === "number"
+          ? errorData.remainingSeconds
+          : undefined;
+      err.remainingAttempts =
+        typeof errorData.remainingAttempts === "number"
+          ? errorData.remainingAttempts
+          : undefined;
+      err.maxAttempts =
+        typeof errorData.maxAttempts === "number"
+          ? errorData.maxAttempts
+          : undefined;
+      err.lockoutStage =
+        typeof errorData.lockoutStage === "number"
+          ? errorData.lockoutStage
+          : undefined;
+      err.lockoutDurationMinutes =
+        typeof errorData.lockoutDurationMinutes === "number"
+          ? errorData.lockoutDurationMinutes
+          : undefined;
+      err.nextLockoutMinutes =
+        typeof errorData.nextLockoutMinutes === "number"
+          ? errorData.nextLockoutMinutes
+          : undefined;
+      throw err;
     }
     return await res.json();
   },

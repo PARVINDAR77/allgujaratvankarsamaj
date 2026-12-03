@@ -47,12 +47,35 @@ let AllExceptionsFilter = AllExceptionsFilter_1 = class AllExceptionsFilter {
         else {
             this.logger.warn(`[RequestID: ${requestId}] ${request.method} ${request.url} - ${status} - ${JSON.stringify(message)}`);
         }
+        const extraFields = {};
+        if (typeof errorResponse === "object" && errorResponse !== null) {
+            const allowedMetaKeys = [
+                "lockedUntil",
+                "remainingSeconds",
+                "remainingAttempts",
+                "maxAttempts",
+                "lockoutStage",
+                "lockoutDurationMinutes",
+                "nextLockoutMinutes",
+            ];
+            for (const key of allowedMetaKeys) {
+                if (errorResponse[key] !== undefined) {
+                    extraFields[key] = errorResponse[key];
+                }
+            }
+        }
+        if (status === common_1.HttpStatus.TOO_MANY_REQUESTS &&
+            typeof extraFields.remainingSeconds === "number" &&
+            extraFields.remainingSeconds > 0) {
+            response.setHeader("Retry-After", String(Math.max(1, Math.ceil(extraFields.remainingSeconds))));
+        }
         response.status(status).json({
             success: false,
             statusCode: status,
             code,
             message: responseMessage,
             errors: errorsArray,
+            ...extraFields,
             requestId,
             path: request.url,
             timestamp: new Date().toISOString(),

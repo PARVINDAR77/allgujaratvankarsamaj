@@ -10,38 +10,71 @@ class SecureStorageService {
   static const String keyUser = 'user_data';
   static const String keyRememberedId = 'remembered_login_identifier';
   static const String keyRememberMeEnabled = 'remember_me_enabled';
+  static const String keyLoginLockedUntilMs = 'login_locked_until_ms';
+  static const String keyLoginLockoutStage = 'login_lockout_stage';
 
-  Future<void> saveRememberedIdentifier(String identifier, bool enabled) async {
+  Future<void> clearRememberedIdentifier() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (enabled) {
-        await prefs.setString(keyRememberedId, identifier);
-        await prefs.setBool(keyRememberMeEnabled, true);
-      } else {
-        await prefs.remove(keyRememberedId);
-        await prefs.setBool(keyRememberMeEnabled, false);
-      }
+      await prefs.remove(keyRememberedId);
+      await prefs.setBool(keyRememberMeEnabled, false);
     } catch (e) {
-      debugPrint('[Storage] saveRememberedIdentifier error: $e');
+      debugPrint('[Storage] clearRememberedIdentifier error: $e');
     }
   }
 
-  Future<Map<String, dynamic>> getRememberedIdentifier() async {
+  Future<void> saveLoginLockout(int lockedUntilMs, int stage) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final id = prefs.getString(keyRememberedId);
-      final enabled = prefs.getBool(keyRememberMeEnabled) ?? true;
+      await prefs.setInt(keyLoginLockedUntilMs, lockedUntilMs);
+      await prefs.setInt(keyLoginLockoutStage, stage);
+    } catch (e) {
+      debugPrint('[Storage] saveLoginLockout error: $e');
+    }
+  }
+
+  Future<Map<String, int>?> getLoginLockout() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lockedUntilMs = prefs.getInt(keyLoginLockedUntilMs);
+      if (lockedUntilMs == null) return null;
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      if (lockedUntilMs <= nowMs) {
+        await clearLoginLockout();
+        return null;
+      }
+      final stage = prefs.getInt(keyLoginLockoutStage) ?? 1;
       return {
-        'identifier': id ?? '',
-        'enabled': enabled,
+        'lockedUntilMs': lockedUntilMs,
+        'stage': stage,
       };
     } catch (e) {
-      debugPrint('[Storage] getRememberedIdentifier error: $e');
-      return {
-        'identifier': '',
-        'enabled': true,
-      };
+      debugPrint('[Storage] getLoginLockout error: $e');
+      return null;
     }
+  }
+
+  Future<void> clearLoginLockout() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(keyLoginLockedUntilMs);
+      await prefs.remove(keyLoginLockoutStage);
+    } catch (e) {
+      debugPrint('[Storage] clearLoginLockout error: $e');
+    }
+  }
+
+  Future<void> saveRememberedIdentifier(String identifier, bool enabled) async {
+    // Manual credential entry is enforced; always purge legacy remembered IDs.
+    await clearRememberedIdentifier();
+  }
+
+  Future<Map<String, dynamic>> getRememberedIdentifier() async {
+    await clearRememberedIdentifier();
+    return {
+      'identifier': '',
+      'enabled': false,
+    };
   }
 
   Future<void> saveToken(String token) async {

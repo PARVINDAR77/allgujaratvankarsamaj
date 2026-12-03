@@ -63,6 +63,36 @@ export class AllExceptionsFilter implements ExceptionFilter {
       );
     }
 
+    // Preserve safe structured lockout/rate-limit metadata when provided by AuthService / OtpService
+    const extraFields: Record<string, any> = {};
+    if (typeof errorResponse === "object" && errorResponse !== null) {
+      const allowedMetaKeys = [
+        "lockedUntil",
+        "remainingSeconds",
+        "remainingAttempts",
+        "maxAttempts",
+        "lockoutStage",
+        "lockoutDurationMinutes",
+        "nextLockoutMinutes",
+      ];
+      for (const key of allowedMetaKeys) {
+        if ((errorResponse as any)[key] !== undefined) {
+          extraFields[key] = (errorResponse as any)[key];
+        }
+      }
+    }
+
+    if (
+      status === HttpStatus.TOO_MANY_REQUESTS &&
+      typeof extraFields.remainingSeconds === "number" &&
+      extraFields.remainingSeconds > 0
+    ) {
+      response.setHeader(
+        "Retry-After",
+        String(Math.max(1, Math.ceil(extraFields.remainingSeconds))),
+      );
+    }
+
     // Standardized API error response
     response.status(status).json({
       success: false,
@@ -70,6 +100,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       code,
       message: responseMessage,
       errors: errorsArray,
+      ...extraFields,
       requestId,
       path: request.url,
       timestamp: new Date().toISOString(),

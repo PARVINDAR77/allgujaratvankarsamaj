@@ -5,6 +5,7 @@ dist/
 !next-nest/backend/dist/
 /build/
 *.log
+.runtime/
 .env
 !.env.example
 

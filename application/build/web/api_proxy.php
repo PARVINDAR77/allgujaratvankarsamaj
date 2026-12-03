@@ -360,15 +360,42 @@ $hopByHopHeaders = [
     'trailers',
     'upgrade',
     'content-length',
-    'host'
+    'host',
+    'x-real-ip'
 ];
 
+// Extract true client IP behind Hostinger/Cloudflare/Apache edge for accurate server-side login rate limiting
+$resolvedClientIp = '';
+$ipCandidates = [
+    $_SERVER['HTTP_CF_CONNECTING_IP'] ?? '',
+    $_SERVER['HTTP_X_FORWARDED_FOR'] ?? '',
+    $_SERVER['REMOTE_ADDR'] ?? '',
+];
+foreach ($ipCandidates as $cand) {
+    if (empty($cand)) continue;
+    $first = trim(explode(',', $cand)[0]);
+    if (filter_var($first, FILTER_VALIDATE_IP)) {
+        $resolvedClientIp = $first;
+        break;
+    }
+}
+
 $forwardHeaders = [];
+$hasForwardedFor = false;
 $incomingHeaders = getallheaders();
 foreach ($incomingHeaders as $name => $value) {
     $lower = strtolower($name);
     if (!in_array($lower, $hopByHopHeaders, true)) {
+        if ($lower === 'x-forwarded-for') {
+            $hasForwardedFor = true;
+        }
         $forwardHeaders[] = "$name: $value";
+    }
+}
+if (!empty($resolvedClientIp)) {
+    $forwardHeaders[] = "X-Real-IP: $resolvedClientIp";
+    if (!$hasForwardedFor) {
+        $forwardHeaders[] = "X-Forwarded-For: $resolvedClientIp";
     }
 }
 $forwardHeaders[] = 'Host: localhost';

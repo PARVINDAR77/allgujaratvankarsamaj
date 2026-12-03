@@ -3,33 +3,87 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
+
+const MEMBER_LOCKOUT_STORAGE_KEY = "agvs_member_login_lockout_state";
+
+function formatCountdown(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
 
 export default function LoginPage() {
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [inputUnlocked, setInputUnlocked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [rememberMe, setRememberMe] = useState(true);
+  const [attemptsHint, setAttemptsHint] = useState("");
+  const [lockedUntilMs, setLockedUntilMs] = useState<number | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
+  const [lockoutStage, setLockoutStage] = useState<number>(0);
 
   useEffect(() => {
     try {
-      const savedId = typeof window !== "undefined" ? localStorage.getItem("remembered_identifier") : null;
-      if (savedId) {
-        setTimeout(() => {
-          setIdentifier(savedId);
-          setRememberMe(true);
-        }, 0);
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("remembered_identifier");
+        const savedLock = sessionStorage.getItem(MEMBER_LOCKOUT_STORAGE_KEY);
+        if (savedLock) {
+          const parsed = JSON.parse(savedLock);
+          const until = Number(parsed?.lockedUntilMs || 0);
+          if (until > Date.now()) {
+            setLockedUntilMs(until);
+            setLockoutStage(Number(parsed?.lockoutStage || 1));
+            setRemainingSeconds(Math.max(1, Math.ceil((until - Date.now()) / 1000)));
+          } else {
+            sessionStorage.removeItem(MEMBER_LOCKOUT_STORAGE_KEY);
+          }
+        }
       }
     } catch {
       // Ignore storage errors
     }
   }, []);
 
+  useEffect(() => {
+    if (!lockedUntilMs) {
+      setRemainingSeconds(0);
+      return;
+    }
+
+    const tick = () => {
+      const diffSec = Math.ceil((lockedUntilMs - Date.now()) / 1000);
+      if (diffSec <= 0) {
+        setLockedUntilMs(null);
+        setRemainingSeconds(0);
+        setError("");
+        const nextAllowed = lockoutStage === 1 ? 4 : 3;
+        const nextLockMin = lockoutStage === 1 ? 15 : lockoutStage === 2 ? 30 : 60;
+        setAttemptsHint(
+          `લોક સમય પૂર્ણ થયો છે. હવે ${nextAllowed} ખોટા પ્રયાસો પર ${nextLockMin} મિનિટ માટે લોક થશે. (Lock expired. ${nextAllowed} attempts allowed before a ${nextLockMin}-minute lock.)`,
+        );
+        try {
+          sessionStorage.removeItem(MEMBER_LOCKOUT_STORAGE_KEY);
+        } catch {}
+      } else {
+        setRemainingSeconds(diffSec);
+      }
+    };
+
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, [lockedUntilMs, lockoutStage]);
+
+  const isLocked = lockedUntilMs !== null && remainingSeconds > 0;
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLocked || loading) return;
+
     const idTrimmed = identifier.trim();
     if (!idTrimmed || !password.trim()) {
       setError("કૃપા કરીને મોબાઇલ નંબર/ઈમેલ અને પાસવર્ડ દાખલ કરો (Please enter credentials)");
@@ -38,6 +92,7 @@ export default function LoginPage() {
 
     setLoading(true);
     setError("");
+    setAttemptsHint("");
 
     try {
       const isEmail = idTrimmed.includes("@");
@@ -61,15 +116,38 @@ export default function LoginPage() {
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
+        setPassword("");
+        setShowPassword(false);
+
+        if (res.status === 429 || data.lockedUntil || data.remainingSeconds) {
+          const untilMs = data.lockedUntil
+            ? new Date(data.lockedUntil).getTime()
+            : Date.now() + Number(data.remainingSeconds || 300) * 1000;
+          const stage = Number(data.lockoutStage || 1);
+          setLockedUntilMs(untilMs);
+          setLockoutStage(stage);
+          setRemainingSeconds(Math.max(1, Math.ceil((untilMs - Date.now()) / 1000)));
+          setError(data.message || "વધુ પડતા ખોટા પ્રયાસો. લોગિન અસ્થાયી રૂપે લોક છે.");
+          try {
+            sessionStorage.setItem(
+              MEMBER_LOCKOUT_STORAGE_KEY,
+              JSON.stringify({ lockedUntilMs: untilMs, lockoutStage: stage }),
+            );
+          } catch {}
+          return;
+        }
+
+        if (typeof data.remainingAttempts === "number" && typeof data.nextLockoutMinutes === "number") {
+          setAttemptsHint(
+            `બાકી પ્રયાસો: ${data.remainingAttempts} / ${data.maxAttempts || 5} (${data.nextLockoutMinutes} મિનિટ લોક પહેલાં)`,
+          );
+        }
         throw new Error(data.message || `Login failed (Status: ${res.status})`);
       }
 
       if (typeof window !== "undefined") {
-        if (rememberMe) {
-          localStorage.setItem("remembered_identifier", idTrimmed);
-        } else {
-          localStorage.removeItem("remembered_identifier");
-        }
+        localStorage.removeItem("remembered_identifier");
+        sessionStorage.removeItem(MEMBER_LOCKOUT_STORAGE_KEY);
 
         if (data.accessToken) {
           localStorage.setItem("accessToken", data.accessToken);
@@ -94,6 +172,8 @@ export default function LoginPage() {
         }
       }
     } catch (err: any) {
+      setPassword("");
+      setShowPassword(false);
       setError(err.message || "લોગિન કરવામાં નિષ્ફળતા. કૃપા કરીને વિગતો ફરી તપાસો.");
     } finally {
       setLoading(false);
@@ -197,10 +277,44 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {error && (
+        {/* Active Security Lockout Banner */}
+        {isLocked && (
           <div
             style={{
               marginBottom: "18px",
+              padding: "14px 16px",
+              backgroundColor: "rgba(127, 29, 29, 0.85)",
+              border: "1.5px solid rgba(248, 113, 113, 0.7)",
+              color: "#fee2e2",
+              borderRadius: "14px",
+            }}
+            className="text-center"
+          >
+            <div style={{ fontSize: "13px", fontWeight: 800, marginBottom: "6px" }}>
+              🔒 લોગિન સુરક્ષા માટે લોક છે (Login Temporarily Locked)
+            </div>
+            <div
+              style={{
+                fontSize: "24px",
+                fontWeight: 900,
+                letterSpacing: "2px",
+                color: "#FDE68A",
+                marginBottom: "4px",
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              {formatCountdown(remainingSeconds)}
+            </div>
+            <div style={{ fontSize: "11.5px", color: "#fecaca", lineHeight: 1.4 }}>
+              વધુ પડતા ખોટા પ્રયાસોના કારણે લોગિન અસ્થાયી રૂપે બંધ છે. કૃપા કરીને ટાઈમર પૂર્ણ થયા પછી ફરી પ્રયાસ કરો.
+            </div>
+          </div>
+        )}
+
+        {!isLocked && error && (
+          <div
+            style={{
+              marginBottom: "14px",
               padding: "10px 14px",
               backgroundColor: "rgba(136, 19, 55, 0.85)",
               border: "1px solid rgba(244, 63, 94, 0.5)",
@@ -212,55 +326,97 @@ export default function LoginPage() {
           </div>
         )}
 
-        <form onSubmit={handleLogin} style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-          {/* Mobile or Email Field */}
+        {!isLocked && attemptsHint && (
+          <div
+            style={{
+              marginBottom: "16px",
+              padding: "10px 14px",
+              backgroundColor: "rgba(146, 64, 14, 0.45)",
+              border: "1px solid rgba(251, 191, 36, 0.55)",
+              color: "#fde68a",
+            }}
+            className="text-center font-semibold text-xs rounded-xl"
+          >
+            🛡️ {attemptsHint}
+          </div>
+        )}
+
+        <form onSubmit={handleLogin} autoComplete="off" style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+          {/* Mobile or Email Field — Manual entry only */}
           <div>
             <label
+              htmlFor="member_manual_id"
               style={{ display: "block", marginBottom: "6px" }}
               className="font-bold text-[#FFE066] text-xs"
             >
               મોબાઇલ નંબર અથવા ઈમેલ (Mobile or Email) *
             </label>
             <input
-              id="username"
-              name="username"
+              id="member_manual_id"
+              name="member_manual_id"
               type="text"
-              autoComplete="username"
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              disabled={isLocked}
+              readOnly={!inputUnlocked}
+              onFocus={() => setInputUnlocked(true)}
+              onMouseDown={() => setInputUnlocked(true)}
+              onTouchStart={() => setInputUnlocked(true)}
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="દા.ત. 9876543210 અથવા user@example.com"
+              placeholder="મોબાઇલ નંબર અથવા ઈમેલ ટાઈપ કરો"
               required
               style={{
                 width: "100%",
                 padding: "12px 14px",
-                backgroundColor: "#07142A",
+                backgroundColor: isLocked ? "#09172E" : "#07142A",
                 border: "1px solid rgba(212, 175, 55, 0.35)",
                 borderRadius: "12px",
                 color: "#ffffff",
                 fontSize: "14px",
                 outline: "none",
                 boxSizing: "border-box",
+                opacity: isLocked ? 0.6 : 1,
               }}
             />
           </div>
 
-          {/* Password Field */}
+          {/* Password Field — Manual entry only */}
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-              <label className="font-bold text-[#FFE066] text-xs">પાસવર્ડ (Password) *</label>
+              <label htmlFor="member_manual_secret" className="font-bold text-[#FFE066] text-xs">
+                પાસવર્ડ (Password) *
+              </label>
               <button
                 type="button"
+                disabled={isLocked}
                 onClick={() => setShowPassword(!showPassword)}
-                style={{ background: "none", border: "none", color: "#D4AF37", fontSize: "11px", cursor: "pointer" }}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "#D4AF37",
+                  fontSize: "11px",
+                  cursor: isLocked ? "not-allowed" : "pointer",
+                }}
               >
                 {showPassword ? "Hide" : "Show"}
               </button>
             </div>
             <input
-              id="current-password"
-              name="password"
+              id="member_manual_secret"
+              name="member_manual_secret"
               type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
+              autoComplete="new-password"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              disabled={isLocked}
+              readOnly={!inputUnlocked}
+              onFocus={() => setInputUnlocked(true)}
+              onMouseDown={() => setInputUnlocked(true)}
+              onTouchStart={() => setInputUnlocked(true)}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
@@ -268,49 +424,43 @@ export default function LoginPage() {
               style={{
                 width: "100%",
                 padding: "12px 14px",
-                backgroundColor: "#07142A",
+                backgroundColor: isLocked ? "#09172E" : "#07142A",
                 border: "1px solid rgba(212, 175, 55, 0.35)",
                 borderRadius: "12px",
                 color: "#ffffff",
                 fontSize: "14px",
                 outline: "none",
                 boxSizing: "border-box",
+                opacity: isLocked ? 0.6 : 1,
               }}
             />
-          </div>
-
-          {/* Remember me row */}
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "12px" }}>
-            <label style={{ display: "flex", alignItems: "center", gap: "8px", cursor: "pointer", userSelect: "none", color: "#FFE066" }}>
-              <input
-                type="checkbox"
-                checked={rememberMe}
-                onChange={(e) => setRememberMe(e.target.checked)}
-                style={{ accentColor: "#D4AF37", width: "16px", height: "16px", cursor: "pointer" }}
-              />
-              <span>મને યાદ રાખો (Remember me)</span>
-            </label>
           </div>
 
           {/* Submit Button */}
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || isLocked}
             style={{
               width: "100%",
               padding: "13px",
               marginTop: "6px",
-              background: "linear-gradient(135deg, #D4AF37 0%, #FFE066 100%)",
-              color: "#0B1A30",
+              background: isLocked
+                ? "linear-gradient(135deg, #475569 0%, #64748b 100%)"
+                : "linear-gradient(135deg, #D4AF37 0%, #FFE066 100%)",
+              color: isLocked ? "#e2e8f0" : "#0B1A30",
               fontWeight: 800,
               fontSize: "14px",
               borderRadius: "12px",
               border: "none",
-              cursor: loading ? "not-allowed" : "pointer",
-              boxShadow: "0 6px 16px rgba(212, 175, 55, 0.35)",
+              cursor: loading || isLocked ? "not-allowed" : "pointer",
+              boxShadow: isLocked ? "none" : "0 6px 16px rgba(212, 175, 55, 0.35)",
             }}
           >
-            {loading ? "ચકાસી રહ્યું છે... (Signing in...)" : "લોગિન કરો (Sign In)"}
+            {isLocked
+              ? `🔒 લોક છે (${formatCountdown(remainingSeconds)})`
+              : loading
+                ? "ચકાસી રહ્યું છે... (Signing in...)"
+                : "લોગિન કરો (Sign In)"}
           </button>
 
           {/* Registration & Links */}
