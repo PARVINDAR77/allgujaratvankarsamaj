@@ -58,6 +58,8 @@ class ChatRepository {
           'conversationId': data['conversationId']?.toString() ?? '',
           'myProfileId': data['myProfileId']?.toString() ?? '',
           'partnerProfile': data['partnerProfile'],
+          'interestId': data['interestId']?.toString(),
+          'isConnectionActive': data['isConnectionActive'] as bool? ?? true,
           'messages': messages,
         };
       }
@@ -67,7 +69,7 @@ class ChatRepository {
     }
   }
 
-  Future<ChatMessageModel?> sendMessage({
+  Future<SendMessageResult> sendMessage({
     String? conversationId,
     String? receiverProfileId,
     required String content,
@@ -79,11 +81,30 @@ class ChatRepository {
         'content': content.trim(),
       });
       if (res.data is Map<String, dynamic>) {
-        return ChatMessageModel.fromJson(res.data as Map<String, dynamic>);
+        return SendMessageResult(
+          message: ChatMessageModel.fromJson(res.data as Map<String, dynamic>),
+        );
       }
-      return null;
+      return const SendMessageResult(
+        errorMessage: 'સંદેશો મોકલી શકાયો નથી (Could not send message)',
+      );
+    } on DioException catch (e) {
+      final statusCode = e.response?.statusCode;
+      final serverMsg = e.response?.data is Map
+          ? e.response?.data['message']?.toString()
+          : null;
+      final isDisconnected = statusCode == 403;
+      return SendMessageResult(
+        isDisconnected: isDisconnected,
+        errorMessage: serverMsg ??
+            (isDisconnected
+                ? 'આ સભ્ય સાથેનો સંબંધ રદ થયેલ છે, જેથી મેસેજ બંધ કરવામાં આવ્યા છે (Connection removed. Messaging stopped.)'
+                : 'સંદેશો મોકલી શકાયો નથી (Could not send message)'),
+      );
     } catch (_) {
-      return null;
+      return const SendMessageResult(
+        errorMessage: 'સંદેશો મોકલી શકાયો નથી (Could not send message)',
+      );
     }
   }
 

@@ -38,6 +38,30 @@ export class ChatService {
       orderBy: { updatedAt: "desc" },
     });
 
+    // Single batched query for all active accepted connections of this user
+    const activeConnections = await this.prisma.matchInterest.findMany({
+      where: {
+        status: "ACCEPTED",
+        OR: [
+          { senderProfileId: myProfileId },
+          { receiverProfileId: myProfileId },
+        ],
+      },
+      select: {
+        id: true,
+        senderProfileId: true,
+        receiverProfileId: true,
+      },
+    });
+    const activeConnectionByPartner = new Map<string, string>();
+    for (const conn of activeConnections) {
+      const pid =
+        conn.senderProfileId === myProfileId
+          ? conn.receiverProfileId
+          : conn.senderProfileId;
+      activeConnectionByPartner.set(pid, conn.id);
+    }
+
     const results = await Promise.all(
       conversations.map(async (conv) => {
         const partnerProfileId =
@@ -54,6 +78,7 @@ export class ChatService {
             photoUrl: true,
             photos: true,
             gender: true,
+            maritalStatus: true,
             city: true,
             district: { select: { name: true, gujaratiName: true } },
             state: true,
@@ -70,6 +95,8 @@ export class ChatService {
           },
         });
 
+        const activeInterestId = activeConnectionByPartner.get(partnerProfileId) ?? null;
+
         return {
           id: conv.id,
           partnerProfileId,
@@ -77,6 +104,8 @@ export class ChatService {
           lastMessage: conv.lastMessage,
           lastMessageAt: conv.lastMessageAt || conv.updatedAt,
           unreadCount,
+          isConnectionActive: Boolean(activeInterestId),
+          interestId: activeInterestId,
           createdAt: conv.createdAt,
         };
       }),
@@ -133,6 +162,7 @@ export class ChatService {
         lastName: true,
         photoUrl: true,
         gender: true,
+        maritalStatus: true,
         city: true,
         district: { select: { name: true, gujaratiName: true } },
         designation: true,

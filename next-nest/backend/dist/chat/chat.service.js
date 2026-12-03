@@ -39,6 +39,27 @@ let ChatService = ChatService_1 = class ChatService {
             },
             orderBy: { updatedAt: "desc" },
         });
+        const activeConnections = await this.prisma.matchInterest.findMany({
+            where: {
+                status: "ACCEPTED",
+                OR: [
+                    { senderProfileId: myProfileId },
+                    { receiverProfileId: myProfileId },
+                ],
+            },
+            select: {
+                id: true,
+                senderProfileId: true,
+                receiverProfileId: true,
+            },
+        });
+        const activeConnectionByPartner = new Map();
+        for (const conn of activeConnections) {
+            const pid = conn.senderProfileId === myProfileId
+                ? conn.receiverProfileId
+                : conn.senderProfileId;
+            activeConnectionByPartner.set(pid, conn.id);
+        }
         const results = await Promise.all(conversations.map(async (conv) => {
             const partnerProfileId = conv.participant1Id === myProfileId
                 ? conv.participant2Id
@@ -52,6 +73,7 @@ let ChatService = ChatService_1 = class ChatService {
                     photoUrl: true,
                     photos: true,
                     gender: true,
+                    maritalStatus: true,
                     city: true,
                     district: { select: { name: true, gujaratiName: true } },
                     state: true,
@@ -66,6 +88,7 @@ let ChatService = ChatService_1 = class ChatService {
                     isRead: false,
                 },
             });
+            const activeInterestId = activeConnectionByPartner.get(partnerProfileId) ?? null;
             return {
                 id: conv.id,
                 partnerProfileId,
@@ -73,6 +96,8 @@ let ChatService = ChatService_1 = class ChatService {
                 lastMessage: conv.lastMessage,
                 lastMessageAt: conv.lastMessageAt || conv.updatedAt,
                 unreadCount,
+                isConnectionActive: Boolean(activeInterestId),
+                interestId: activeInterestId,
                 createdAt: conv.createdAt,
             };
         }));
@@ -115,6 +140,7 @@ let ChatService = ChatService_1 = class ChatService {
                 lastName: true,
                 photoUrl: true,
                 gender: true,
+                maritalStatus: true,
                 city: true,
                 district: { select: { name: true, gujaratiName: true } },
                 designation: true,

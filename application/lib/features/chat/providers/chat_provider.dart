@@ -96,6 +96,7 @@ class ChatRoomState {
     String? myProfileId,
     Map<String, dynamic>? partnerProfile,
     String? interestId,
+    bool clearInterestId = false,
     bool? isConnectionActive,
     List<ChatMessageModel>? messages,
     String? error,
@@ -105,7 +106,7 @@ class ChatRoomState {
       conversationId: conversationId ?? this.conversationId,
       myProfileId: myProfileId ?? this.myProfileId,
       partnerProfile: partnerProfile ?? this.partnerProfile,
-      interestId: interestId ?? this.interestId,
+      interestId: clearInterestId ? null : (interestId ?? this.interestId),
       isConnectionActive: isConnectionActive ?? this.isConnectionActive,
       messages: messages ?? this.messages,
       error: error,
@@ -134,12 +135,15 @@ class ChatRoomNotifier extends StateNotifier<ChatRoomState> {
     try {
       final res = await _repo.getConversationMessages(_conversationId);
       final rawMessages = res['messages'] as List<ChatMessageModel>? ?? [];
+      final serverInterestId = res['interestId']?.toString();
+      final isActive = res['isConnectionActive'] as bool? ?? true;
       state = state.copyWith(
         isLoading: false,
         myProfileId: res['myProfileId']?.toString() ?? state.myProfileId,
         partnerProfile: res['partnerProfile'] as Map<String, dynamic>? ?? state.partnerProfile,
-        interestId: res['interestId']?.toString() ?? state.interestId,
-        isConnectionActive: res['isConnectionActive'] as bool? ?? true,
+        interestId: serverInterestId,
+        clearInterestId: !isActive || serverInterestId == null,
+        isConnectionActive: isActive,
         messages: rawMessages,
       );
     } catch (e) {
@@ -149,19 +153,38 @@ class ChatRoomNotifier extends StateNotifier<ChatRoomState> {
     }
   }
 
-  Future<bool> sendMessage(String text) async {
-    if (text.trim().isEmpty) return false;
-    final sent = await _repo.sendMessage(
+  void markConnectionInactive() {
+    state = state.copyWith(
+      isConnectionActive: false,
+      clearInterestId: true,
+    );
+  }
+
+  Future<SendMessageResult> sendMessage(String text) async {
+    if (text.trim().isEmpty) {
+      return const SendMessageResult();
+    }
+    if (!state.isConnectionActive) {
+      return const SendMessageResult(
+        isDisconnected: true,
+        errorMessage: 'આ સભ્ય સાથેનો સંબંધ રદ થયેલ છે. વાતચીત અને મેસેજિંગ આપમેળે બંધ કરેલ છે.',
+      );
+    }
+    final result = await _repo.sendMessage(
       conversationId: _conversationId,
       content: text,
     );
-    if (sent != null) {
+    if (result.message != null) {
       state = state.copyWith(
-        messages: [...state.messages, sent],
+        messages: [...state.messages, result.message!],
       );
-      return true;
+    } else if (result.isDisconnected) {
+      state = state.copyWith(
+        isConnectionActive: false,
+        clearInterestId: true,
+      );
     }
-    return false;
+    return result;
   }
 
   Future<bool> clearMessages() async {

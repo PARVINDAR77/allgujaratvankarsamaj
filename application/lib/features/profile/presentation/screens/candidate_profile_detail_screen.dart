@@ -11,6 +11,7 @@ import '../../../auth/providers/auth_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/liked_profiles_provider.dart';
 import '../../../chat/providers/chat_provider.dart';
+import '../../../match/providers/match_provider.dart';
 import '../../../home/presentation/widgets/web_home_header.dart';
 import '../../../home/presentation/widgets/web_home_footer.dart';
 import '../../../../shared/widgets/full_screen_image_viewer.dart';
@@ -655,7 +656,9 @@ class _CandidateProfileDetailScreenState
                   border: Border.all(color: themePrimary, width: 1.2),
                 ),
                 child: Text(
-                  profile.isFemale ? '👰 કન્યા (Bride)' : '👨 વર (Groom)',
+                  profile.isMarried
+                      ? (profile.isFemale ? '👩 સભ્ય (Female Member)' : '👨 સભ્ય (Male Member)')
+                      : (profile.isFemale ? '👰 કન્યા (Bride)' : '👨 વર (Groom)'),
                   style: TextStyle(
                     color: themeText,
                     fontSize: 12,
@@ -1287,85 +1290,6 @@ class _CandidateProfileDetailScreenState
   }
 
   Widget _buildBottomActionBar(BuildContext context, ProfileModel profile) {
-    final isMarried = profile.isMarried;
-    if (isMarried) {
-      final phone = profile.fatherContact ?? profile.altPhone;
-      return Container(
-        color: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Colors.grey.shade200)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.06),
-              blurRadius: 10,
-              offset: const Offset(0, -3),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          top: false,
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.check_circle, size: 14, color: Color(0xFF2E7D32)),
-                        const SizedBox(width: 4),
-                        Text(
-                          'પરિણીત સભ્ય (Married Member)',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.grey.shade800),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      'સમાજ ડિરેક્ટરી સભ્ય - વૈવાહિક પ્રસ્તાવ અક્ષમ છે',
-                      style: TextStyle(fontSize: 10.5, color: Colors.grey.shade600),
-                    ),
-                  ],
-                ),
-              ),
-              OutlinedButton.icon(
-                onPressed: () => _shareProfile(profile),
-                icon: const Icon(Icons.share, size: 15),
-                label: const Text('Share (શેર)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF0056D2),
-                  side: const BorderSide(color: Color(0xFF0056D2)),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                ),
-              ),
-              if (phone != null && phone.trim().isNotEmpty) ...[
-                const SizedBox(width: 8),
-                ElevatedButton.icon(
-                  onPressed: () async {
-                    final uri = Uri.parse('tel:${phone.replaceAll(' ', '')}');
-                    if (await canLaunchUrl(uri)) {
-                      await launchUrl(uri);
-                    }
-                  },
-                  icon: const Icon(Icons.call, size: 15),
-                  label: const Text('Call', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF2E7D32),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      );
-    }
-
     final authState = ref.watch(authNotifierProvider);
     final myProfile = ref.watch(myProfileProvider).valueOrNull;
     final isOwner = (authState.user?.id != null && authState.user!.id == profile.id) ||
@@ -1704,12 +1628,15 @@ class _CandidateProfileDetailScreenState
     final repo = ref.read(chatRepositoryProvider);
     final res = await repo.sendConnectionRequest(profile.id);
 
-    try {
-      final dio = ref.read(apiClientProvider);
-      await dio.post('/shortlists', data: {'targetProfileId': profile.id});
-    } catch (_) {}
+    if (!profile.isMarried) {
+      try {
+        final dio = ref.read(apiClientProvider);
+        await dio.post('/shortlists', data: {'targetProfileId': profile.id});
+      } catch (_) {}
+    }
 
     ref.invalidate(connectionStatusProvider(profile.id));
+    ref.invalidate(matchProvider);
 
     if (mounted) {
       if (res['success'] == true) {
@@ -1737,6 +1664,8 @@ class _CandidateProfileDetailScreenState
     final repo = ref.read(chatRepositoryProvider);
     final res = await repo.acceptConnectionRequest(interestId);
     ref.invalidate(connectionStatusProvider(profile.id));
+    ref.invalidate(matchProvider);
+    ref.invalidate(conversationsProvider);
     if (context.mounted) {
       if (res['success'] == true) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1754,6 +1683,7 @@ class _CandidateProfileDetailScreenState
     final repo = ref.read(chatRepositoryProvider);
     await repo.declineConnectionRequest(interestId);
     ref.invalidate(connectionStatusProvider(profile.id));
+    ref.invalidate(matchProvider);
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('વિનંતી નકારવામાં આવી છે.')),
@@ -1786,6 +1716,7 @@ class _CandidateProfileDetailScreenState
     final repo = ref.read(chatRepositoryProvider);
     final res = await repo.cancelConnectionRequest(interestId ?? profile.id);
     ref.invalidate(connectionStatusProvider(profile.id));
+    ref.invalidate(matchProvider);
     if (context.mounted) {
       if (res['success'] == true) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1809,8 +1740,8 @@ class _CandidateProfileDetailScreenState
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('સંબંધ રદ કરો (Refuse Connection)'),
-        content: Text('શું તમે ${profile.fullName} સાથેનો કનેક્શન સંબંધ રદ કરવા માંગો છો? આનાથી ચેટ અને વાતચીત બંધ થઈ જશે.'),
+        title: const Text('કનેક્શન દૂર કરો (Remove Connection)'),
+        content: Text('શું તમે ${profile.fullName} સાથેનો કનેક્શન સંબંધ દૂર કરવા માંગો છો? આનાથી ચેટ અને વાતચીત આપમેળે બંધ થઈ જશે.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -1819,7 +1750,7 @@ class _CandidateProfileDetailScreenState
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('સંબંધ રદ કરો (Refuse)', style: TextStyle(color: Colors.white)),
+            child: const Text('કનેક્શન દૂર કરો (Remove)', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
@@ -1830,11 +1761,13 @@ class _CandidateProfileDetailScreenState
     final repo = ref.read(chatRepositoryProvider);
     final res = await repo.disconnectConnection(interestId ?? profile.id);
     ref.invalidate(connectionStatusProvider(profile.id));
+    ref.invalidate(matchProvider);
+    ref.invalidate(conversationsProvider);
     if (context.mounted) {
       if (res['success'] == true) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('સંબંધ રદ કરવામાં આવ્યો છે. ચેટિંગ બંધ થઈ ગયેલ છે.'),
+            content: Text('કનેક્શન રદ કરવામાં આવ્યું છે. ચેટિંગ આપમેળે બંધ થઈ ગયેલ છે.'),
             backgroundColor: Colors.orange,
           ),
         );
@@ -2300,7 +2233,9 @@ class _CandidateProfileDetailScreenState
                         border: Border.all(color: themePrimary, width: 1.2),
                       ),
                       child: Text(
-                        profile.isFemale ? '👰 કન્યા (Bride)' : '👨 વર (Groom)',
+                        profile.isMarried
+                            ? (profile.isFemale ? '👩 સભ્ય (Female Member)' : '👨 સભ્ય (Male Member)')
+                            : (profile.isFemale ? '👰 કન્યા (Bride)' : '👨 વર (Groom)'),
                         style: TextStyle(
                           color: themeText,
                           fontSize: 12,
@@ -2484,80 +2419,6 @@ class _CandidateProfileDetailScreenState
   }
 
   Widget _buildWebConnectionBlock(BuildContext context, ProfileModel profile, bool isOwner) {
-    final isMarried = profile.isMarried;
-    if (isMarried) {
-      final phone = profile.contactPhone ?? profile.altPhone;
-      return Container(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFEF3C7),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFFF59E0B)),
-        ),
-        child: Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: const [
-                Icon(Icons.check_circle_rounded, size: 16, color: Color(0xFF2E7D32)),
-                SizedBox(width: 6),
-                Text(
-                  'પરિણીત સભ્ય (Married Member)',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF92400E)),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'સમાજ ડિરેક્ટરી સભ્ય - વૈવાહિક પ્રસ્તાવ અક્ષમ છે\n(Directory Member - Proposals Disabled)',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11.5, color: Color(0xFF78350F), height: 1.3),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => _shareProfile(profile),
-                    icon: const Icon(Icons.share_rounded, size: 15),
-                    label: const Text('શેર (Share)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFF0056D2),
-                      side: const BorderSide(color: Color(0xFF0056D2)),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      backgroundColor: Colors.white,
-                    ),
-                  ),
-                ),
-                if (phone != null && phone.trim().isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () async {
-                        final uri = Uri.parse('tel:${phone.replaceAll(' ', '')}');
-                        if (await canLaunchUrl(uri)) {
-                          await launchUrl(uri);
-                        }
-                      },
-                      icon: const Icon(Icons.call, size: 15),
-                      label: const Text('Call', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2E7D32),
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
-      );
-    }
-
     if (isOwner) {
       return Container(
         padding: const EdgeInsets.all(14),
@@ -2611,19 +2472,49 @@ class _CandidateProfileDetailScreenState
 
     final connStatusAsync = ref.watch(connectionStatusProvider(profile.id));
 
-    return connStatusAsync.when(
-      loading: () => const Center(
-        child: Padding(
-          padding: EdgeInsets.all(8.0),
-          child: SizedBox(
-            width: 24,
-            height: 24,
-            child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF0056D2)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (profile.isMarried) ...[
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEF3C7),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFF59E0B)),
+            ),
+            child: const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.check_circle_rounded, size: 15, color: Color(0xFF2E7D32)),
+                SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'પરિણીત સભ્ય • કનેક્શન અને મેસેજ ઉપલબ્ધ',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: Color(0xFF92400E)),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              ],
+            ),
           ),
+        ],
+        connStatusAsync.when(
+          loading: () => const Center(
+            child: Padding(
+              padding: EdgeInsets.all(8.0),
+              child: SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF0056D2)),
+              ),
+            ),
+          ),
+          error: (e, s) => _buildWebConnectButton(context, profile),
+          data: (status) => _buildWebConnectionButton(context, profile, status),
         ),
-      ),
-      error: (e, s) => _buildWebConnectButton(context, profile),
-      data: (status) => _buildWebConnectionButton(context, profile, status),
+      ],
     );
   }
 

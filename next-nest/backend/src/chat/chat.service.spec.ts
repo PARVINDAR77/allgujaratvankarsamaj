@@ -42,10 +42,29 @@ describe("ChatService", () => {
       },
       chatConversation: {
         findUnique: jest.fn().mockResolvedValue(mockConversation),
+        findMany: jest.fn().mockResolvedValue([mockConversation]),
+        create: jest.fn().mockResolvedValue(mockConversation),
         delete: jest.fn().mockResolvedValue(mockConversation),
         update: jest.fn().mockResolvedValue(mockConversation),
       },
+      matchInterest: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      userNotification: {
+        create: jest.fn().mockResolvedValue({ id: "notif-1" }),
+      },
       chatMessage: {
+        create: jest.fn().mockResolvedValue({
+          id: "msg-new",
+          conversationId: "conv-1",
+          senderId: "profile-1",
+          receiverId: "profile-2",
+          content: "Hello",
+        }),
+        count: jest.fn().mockResolvedValue(0),
+        findMany: jest.fn().mockResolvedValue([]),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
         deleteMany: jest.fn().mockResolvedValue({ count: 2 }),
         delete: jest.fn().mockResolvedValue({ id: "msg-1" }),
         findUnique: jest.fn().mockResolvedValue({
@@ -148,6 +167,67 @@ describe("ChatService", () => {
       await expect(service.deleteMessage("user-1", "msg-1")).rejects.toThrow(
         ForbiddenException,
       );
+    });
+  });
+
+  describe("connection-gated messaging cutoff", () => {
+    it("MUST allow sendMessage when an ACCEPTED connection exists", async () => {
+      prisma.matchInterest.findFirst.mockResolvedValueOnce({
+        id: "int-active",
+        senderProfileId: "profile-1",
+        receiverProfileId: "profile-2",
+        status: "ACCEPTED",
+      });
+
+      const msg = await service.sendMessage("user-1", {
+        conversationId: "conv-1",
+        content: "Hello friend!",
+      });
+
+      expect(msg.id).toBe("msg-new");
+      expect(prisma.chatMessage.create).toHaveBeenCalled();
+    });
+
+    it("MUST reject sendMessage with ForbiddenException once connection is removed/disconnected", async () => {
+      prisma.matchInterest.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        service.sendMessage("user-1", {
+          conversationId: "conv-1",
+          content: "Should be blocked",
+        }),
+      ).rejects.toThrow(ForbiddenException);
+
+      expect(prisma.chatMessage.create).not.toHaveBeenCalled();
+    });
+
+    it("MUST return isConnectionActive: false and interestId: null in getConversationMessages when disconnected", async () => {
+      prisma.matchInterest.findFirst.mockResolvedValueOnce(null);
+
+      const res = await service.getConversationMessages("user-1", "conv-1");
+
+      expect(res.isConnectionActive).toBe(false);
+      expect(res.interestId).toBeNull();
+    });
+
+    it("MUST return accurate isConnectionActive status in getUserConversations", async () => {
+      prisma.matchInterest.findMany.mockResolvedValueOnce([]);
+
+      const listDisconnected = await service.getUserConversations("user-1");
+      expect(listDisconnected[0].isConnectionActive).toBe(false);
+      expect(listDisconnected[0].interestId).toBeNull();
+
+      prisma.matchInterest.findMany.mockResolvedValueOnce([
+        {
+          id: "int-99",
+          senderProfileId: "profile-2",
+          receiverProfileId: "profile-1",
+        },
+      ]);
+
+      const listActive = await service.getUserConversations("user-1");
+      expect(listActive[0].isConnectionActive).toBe(true);
+      expect(listActive[0].interestId).toBe("int-99");
     });
   });
 });

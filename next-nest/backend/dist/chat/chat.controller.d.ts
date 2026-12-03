@@ -15,6 +15,7 @@ export declare class ChatController {
             firstName: string;
             lastName: string;
             gender: import(".prisma/client").$Enums.Gender;
+            maritalStatus: import(".prisma/client").$Enums.MaritalStatus;
             city: string;
             occupation: string;
             designation: string;
@@ -25,6 +26,8 @@ export declare class ChatController {
         lastMessage: string;
         lastMessageAt: Date;
         unreadCount: number;
+        isConnectionActive: boolean;
+        interestId: string;
         createdAt: Date;
     }[]>;
     getOrCreateConversationWithPartner(req: any, partnerProfileId: string): Promise<{
@@ -38,6 +41,7 @@ export declare class ChatController {
             firstName: string;
             lastName: string;
             gender: import(".prisma/client").$Enums.Gender;
+            maritalStatus: import(".prisma/client").$Enums.MaritalStatus;
             city: string;
             occupation: string;
             designation: string;
@@ -67,6 +71,7 @@ export declare class ChatController {
             firstName: string;
             lastName: string;
             gender: import(".prisma/client").$Enums.Gender;
+            maritalStatus: import(".prisma/client").$Enums.MaritalStatus;
             city: string;
             occupation: string;
             designation: string;

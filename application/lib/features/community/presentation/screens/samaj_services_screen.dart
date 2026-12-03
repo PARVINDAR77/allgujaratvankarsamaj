@@ -214,7 +214,11 @@ class _SamajServicesScreenState extends ConsumerState<SamajServicesScreen> {
         if (last10.isNotEmpty) {
           try {
             final dio = ref.read(apiClientProvider);
-            final res = await dio.get('/profiles', queryParameters: {'search': last10, 'limit': 1});
+            final res = await dio.get('/profiles', queryParameters: {
+              'search': last10,
+              'limit': 1,
+              'includeAllProfiles': 'true',
+            });
             if (res.data is Map && res.data['items'] is List && (res.data['items'] as List).isNotEmpty) {
               profileId = res.data['items'][0]['id']?.toString();
             } else if (res.data is List && (res.data as List).isNotEmpty) {

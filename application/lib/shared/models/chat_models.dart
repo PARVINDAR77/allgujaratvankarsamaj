@@ -107,11 +107,14 @@ class ChatConversationModel {
   final String partnerName;
   final String? partnerPhotoUrl;
   final String partnerGender;
+  final String? partnerMaritalStatus;
   final String partnerLocation;
   final String? partnerDesignation;
   final String? lastMessage;
   final DateTime? lastMessageAt;
   final int unreadCount;
+  final bool isConnectionActive;
+  final String? interestId;
 
   ChatConversationModel({
     required this.id,
@@ -119,11 +122,14 @@ class ChatConversationModel {
     required this.partnerName,
     this.partnerPhotoUrl,
     required this.partnerGender,
+    this.partnerMaritalStatus,
     required this.partnerLocation,
     this.partnerDesignation,
     this.lastMessage,
     this.lastMessageAt,
     required this.unreadCount,
+    this.isConnectionActive = true,
+    this.interestId,
   });
 
   bool get isFemale {
@@ -140,6 +146,7 @@ class ChatConversationModel {
     String name = 'Candidate';
     String? photo;
     String gender = 'OTHER';
+    String? maritalStatus;
     String location = 'Gujarat';
     String? designation;
 
@@ -149,6 +156,7 @@ class ChatConversationModel {
       name = '$f $l'.trim().isEmpty ? 'Candidate' : '$f $l'.trim();
       photo = p['photoUrl']?.toString();
       gender = p['gender']?.toString() ?? 'OTHER';
+      maritalStatus = p['maritalStatus']?.toString();
       final city = p['city']?.toString() ?? '';
       final dist = p['district'] is Map ? (p['district']['name']?.toString() ?? '') : '';
       location = [if (city.isNotEmpty) city, if (dist.isNotEmpty) dist].join(', ');
@@ -162,6 +170,7 @@ class ChatConversationModel {
       partnerName: name,
       partnerPhotoUrl: photo,
       partnerGender: gender,
+      partnerMaritalStatus: maritalStatus,
       partnerLocation: location,
       partnerDesignation: designation,
       lastMessage: json['lastMessage']?.toString(),
@@ -169,8 +178,24 @@ class ChatConversationModel {
           ? DateTime.tryParse(json['lastMessageAt'].toString())
           : null,
       unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
+      isConnectionActive: json['isConnectionActive'] as bool? ?? true,
+      interestId: json['interestId']?.toString(),
     );
   }
+}
+
+class SendMessageResult {
+  final ChatMessageModel? message;
+  final bool isDisconnected;
+  final String? errorMessage;
+
+  const SendMessageResult({
+    this.message,
+    this.isDisconnected = false,
+    this.errorMessage,
+  });
+
+  bool get success => message != null;
 }
 
 class ConnectionStatusResponse {

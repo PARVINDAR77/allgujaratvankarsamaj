@@ -67,23 +67,19 @@ export class InterestsService {
       return { status: "SELF" };
     }
 
-    // Check if I sent to target
-    const sent = await this.prisma.matchInterest.findFirst({
+    // Check all requests in either direction (newest first)
+    const pairInterests = await this.prisma.matchInterest.findMany({
       where: {
-        senderProfileId: myProfileId,
-        receiverProfileId: resolvedTargetId,
+        OR: [
+          { senderProfileId: myProfileId, receiverProfileId: resolvedTargetId },
+          { senderProfileId: resolvedTargetId, receiverProfileId: myProfileId },
+        ],
       },
+      orderBy: { createdAt: "desc" },
     });
 
-    // Check if target sent to me
-    const received = await this.prisma.matchInterest.findFirst({
-      where: {
-        senderProfileId: resolvedTargetId,
-        receiverProfileId: myProfileId,
-      },
-    });
-
-    if (sent?.status === "ACCEPTED" || received?.status === "ACCEPTED") {
+    const accepted = pairInterests.find((i) => i.status === "ACCEPTED");
+    if (accepted) {
       const p1 = myProfileId < resolvedTargetId ? myProfileId : resolvedTargetId;
       const p2 = myProfileId < resolvedTargetId ? resolvedTargetId : myProfileId;
       const conversation = await this.prisma.chatConversation.findUnique({
@@ -91,22 +87,24 @@ export class InterestsService {
       });
       return {
         status: "ACCEPTED",
-        interestId: sent?.id || received?.id,
+        interestId: accepted.id,
         conversationId: conversation?.id,
       };
     }
 
-    if (sent) {
+    const pending = pairInterests.find((i) => i.status === "PENDING");
+    if (pending) {
       return {
-        status: sent.status === "PENDING" ? "PENDING_SENT" : sent.status,
-        interestId: sent.id,
+        status: pending.senderProfileId === myProfileId ? "PENDING_SENT" : "PENDING_RECEIVED",
+        interestId: pending.id,
       };
     }
 
-    if (received) {
+    const declined = pairInterests.find((i) => i.status === "DECLINED");
+    if (declined) {
       return {
-        status: received.status === "PENDING" ? "PENDING_RECEIVED" : received.status,
-        interestId: received.id,
+        status: "DECLINED",
+        interestId: declined.id,
       };
     }
 
@@ -139,50 +137,57 @@ export class InterestsService {
       throw new BadRequestException("You cannot send a connection request to yourself");
     }
 
-    if (senderProfile.maritalStatus === "MARRIED") {
-      throw new BadRequestException("પરિણીત સભ્યો મેટ્રિમોની સંબંધ પ્રસ્તાવ મોકલી શકતા નથી (Married members cannot send matrimonial proposals)");
-    }
-
-    if (targetProfile.maritalStatus === "MARRIED") {
-      throw new BadRequestException("પસંદ કરેલ સભ્ય પરિણીત હોવાથી મેટ્રિમોની પ્રસ્તાવ મોકલી શકાતો નથી (Cannot send matrimonial interest to a married member)");
-    }
-
+    // Any community member (male or female, married or unmarried) may send connection requests to any other member.
     const lockKey = [senderProfileId, resolvedTargetId].sort().join(":");
     if (this.inFlightInterestLocks.has(lockKey)) {
-      throw new BadRequestException("સંબંધ વિનંતી પ્રક્રિયામાં છે, કૃપા કરીને થોડી રાહ જુઓ (Connection request already in progress, please wait)");
+      throw new BadRequestException("કનેક્શન વિનંતી પ્રક્રિયામાં છે, કૃપા કરીને થોડી રાહ જુઓ (Connection request already in progress, please wait)");
     }
     this.inFlightInterestLocks.add(lockKey);
 
     try {
-      // Check existing request in either direction
-      const existingInterest = await this.prisma.matchInterest.findFirst({
+      // Check existing requests in either direction
+      const existingInterests = await this.prisma.matchInterest.findMany({
         where: {
           OR: [
             { senderProfileId, receiverProfileId: resolvedTargetId },
             { senderProfileId: resolvedTargetId, receiverProfileId: senderProfileId },
           ],
         },
+        orderBy: { createdAt: "desc" },
       });
 
-      if (existingInterest) {
-        if (existingInterest.status === "ACCEPTED") {
-          return { message: "Already connected", status: "ACCEPTED", interest: existingInterest };
-        }
-        if (existingInterest.senderProfileId === senderProfileId) {
-          return { message: "Request already sent", status: "PENDING_SENT", interest: existingInterest };
-        } else {
-          // Target candidate already sent a request to current user, so accept it!
-          return this.acceptInterest(userId, existingInterest.id);
-        }
+      const accepted = existingInterests.find((i) => i.status === "ACCEPTED");
+      if (accepted) {
+        return { message: "Already connected", status: "ACCEPTED", interest: accepted };
       }
 
-      const created = await this.prisma.matchInterest.create({
-        data: {
-          senderProfileId,
-          receiverProfileId: resolvedTargetId,
-          status: "PENDING",
-        },
-      });
+      const pending = existingInterests.find((i) => i.status === "PENDING");
+      if (pending) {
+        if (pending.senderProfileId === senderProfileId) {
+          return { message: "Request already sent", status: "PENDING_SENT", interest: pending };
+        }
+        // Target member already sent a pending request to current user, so accept it!
+        return this.acceptInterest(userId, pending.id);
+      }
+
+      const declined = existingInterests.find((i) => i.status === "DECLINED");
+      const created = declined
+        ? await this.prisma.matchInterest.update({
+            where: { id: declined.id },
+            data: {
+              senderProfileId,
+              receiverProfileId: resolvedTargetId,
+              status: "PENDING",
+              createdAt: new Date(),
+            },
+          })
+        : await this.prisma.matchInterest.create({
+            data: {
+              senderProfileId,
+              receiverProfileId: resolvedTargetId,
+              status: "PENDING",
+            },
+          });
 
       // Notify Receiver
       try {
@@ -191,8 +196,8 @@ export class InterestsService {
           await this.prisma.userNotification.create({
             data: {
               userId: targetProfile.userId,
-              title: "નવી સંબંધ વિનંતી (New Connection Request)",
-              message: `${senderName} તરફથી તમને નવી સંબંધ વિનંતી મળી છે. વિનંતી જુઓ અને સ્વીકારો.`,
+              title: "નવી કનેક્શન વિનંતી (New Connection Request)",
+              message: `${senderName} તરફથી તમને નવી કનેક્શન વિનંતી મળી છે. વિનંતી જુઓ અને સ્વીકારો.`,
               type: "CONNECTION_REQUEST",
               metadata: JSON.stringify({
                 senderProfileId,
@@ -281,8 +286,8 @@ export class InterestsService {
         await this.prisma.userNotification.create({
           data: {
             userId: otherProfile.userId,
-            title: "વિનંતી સ્વીકારાઈ! (Connection Accepted)",
-            message: `${myName} એ તમારી સંબંધ વિનંતી સ્વીકારી લીધી છે! હવે તમે એકબીજા સાથે ચેટ કરી શકો છો.`,
+            title: "કનેક્શન વિનંતી સ્વીકારાઈ! (Connection Accepted)",
+            message: `${myName} એ તમારી કનેક્શન વિનંતી સ્વીકારી લીધી છે! હવે તમે એકબીજા સાથે મેસેજ કરી શકો છો.`,
             type: "REQUEST_ACCEPTED",
             metadata: JSON.stringify({
               partnerProfileId: receiverProfileId,
@@ -390,6 +395,7 @@ export class InterestsService {
             { senderProfileId: interestId, receiverProfileId: myProfileId },
           ],
         },
+        orderBy: { createdAt: "desc" },
       });
     }
 
@@ -406,16 +412,28 @@ export class InterestsService {
       );
     }
 
-    const updated = await this.prisma.matchInterest.update({
-      where: { id: interest.id },
+    const otherProfileId =
+      interest.senderProfileId === myProfileId
+        ? interest.receiverProfileId
+        : interest.senderProfileId;
+
+    // Atomically mark ALL interest rows between these two members as DECLINED
+    // so no duplicate ACCEPTED row can ever keep messaging open.
+    await this.prisma.matchInterest.updateMany({
+      where: {
+        OR: [
+          { senderProfileId: myProfileId, receiverProfileId: otherProfileId },
+          { senderProfileId: otherProfileId, receiverProfileId: myProfileId },
+        ],
+      },
       data: { status: "DECLINED" },
     });
 
     return {
       success: true,
-      message: "Connection refused/disconnected successfully. Messaging is stopped.",
+      message: "Connection removed successfully. Messaging has been stopped.",
       status: "DECLINED",
-      interest: updated,
+      interest: { ...interest, status: "DECLINED" },
     };
   }
 
@@ -424,7 +442,10 @@ export class InterestsService {
     if (!myProfile) return [];
 
     const interests = await this.prisma.matchInterest.findMany({
-      where: { senderProfileId: myProfile.id },
+      where: {
+        senderProfileId: myProfile.id,
+        status: { in: ["PENDING", "ACCEPTED"] },
+      },
       orderBy: { createdAt: "desc" },
     });
 
@@ -463,7 +484,10 @@ export class InterestsService {
     if (!myProfile) return [];
 
     const interests = await this.prisma.matchInterest.findMany({
-      where: { receiverProfileId: myProfile.id },
+      where: {
+        receiverProfileId: myProfile.id,
+        status: "PENDING",
+      },
       orderBy: { createdAt: "desc" },
     });
 
@@ -512,7 +536,15 @@ export class InterestsService {
       orderBy: { createdAt: "desc" },
     });
 
-    const otherProfileIds = interests.map((i) =>
+    const seenPartnerIds = new Set<string>();
+    const uniqueInterests = interests.filter((i) => {
+      const otherId = i.senderProfileId === myProfile.id ? i.receiverProfileId : i.senderProfileId;
+      if (seenPartnerIds.has(otherId)) return false;
+      seenPartnerIds.add(otherId);
+      return true;
+    });
+
+    const otherProfileIds = uniqueInterests.map((i) =>
       i.senderProfileId === myProfile.id ? i.receiverProfileId : i.senderProfileId,
     );
 
@@ -531,7 +563,7 @@ export class InterestsService {
       },
     });
 
-    return interests.map((i) => {
+    return uniqueInterests.map((i) => {
       const otherProfileId = i.senderProfileId === myProfile.id ? i.receiverProfileId : i.senderProfileId;
       const otherProfile = profileMap.get(otherProfileId) || null;
       const matchedConv = conversations.find(

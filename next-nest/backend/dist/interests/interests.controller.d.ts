@@ -89,7 +89,7 @@ export declare class InterestsController {
         message: string;
         status: string;
         interest: {
-            status: import(".prisma/client").$Enums.InterestStatus;
+            status: string;
             id: string;
             createdAt: Date;
             senderProfileId: string;

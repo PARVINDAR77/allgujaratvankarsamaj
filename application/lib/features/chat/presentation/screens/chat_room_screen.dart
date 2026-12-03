@@ -147,6 +147,14 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
       return;
     }
 
+    if (!ref.read(chatRoomProvider(widget.conversationId)).isConnectionActive) {
+      _showSnack(
+        'આ સભ્ય સાથેનો સંબંધ રદ થયેલ છે. વાતચીત અને મેસેજિંગ બંધ કરેલ છે.',
+        isError: true,
+      );
+      return;
+    }
+
     setState(() => _isUploading = true);
     try {
       final safeName = _normalizeFileName(fileName, type);
@@ -155,13 +163,16 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
             fileName: safeName,
             mimeType: _mimeFor(safeName, type),
           );
-      final success = await ref
+      final sendRes = await ref
           .read(chatRoomProvider(widget.conversationId).notifier)
           .sendMessage(ChatMedia.encode(type, url, safeName));
-      if (success) {
+      if (sendRes.success) {
         _scrollToBottom();
       } else {
-        _showSnack('સંદેશો મોકલી શકાયો નથી (Could not send message)', isError: true);
+        _showSnack(
+          sendRes.errorMessage ?? 'સંદેશો મોકલી શકાયો નથી (Could not send message)',
+          isError: true,
+        );
       }
     } catch (e) {
       _showSnack(e.toString().replaceFirst('Exception: ', ''), isError: true);
@@ -317,19 +328,33 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
     final text = presetText ?? _textController.text;
     if (text.trim().isEmpty || _isSending) return;
 
-    if (presetText == null) {
-      _textController.clear();
+    final currentChat = ref.read(chatRoomProvider(widget.conversationId));
+    if (!currentChat.isConnectionActive) {
+      _showSnack(
+        'આ સભ્ય સાથેનો સંબંધ રદ થયેલ છે. વાતચીત અને મેસેજિંગ બંધ કરેલ છે.',
+        isError: true,
+      );
+      return;
     }
+
     setState(() => _isSending = true);
 
-    final success = await ref
+    final result = await ref
         .read(chatRoomProvider(widget.conversationId).notifier)
         .sendMessage(text);
 
     if (mounted) {
       setState(() => _isSending = false);
-      if (success) {
+      if (result.success) {
+        if (presetText == null) {
+          _textController.clear();
+        }
         _scrollToBottom();
+      } else {
+        _showSnack(
+          result.errorMessage ?? 'સંદેશો મોકલી શકાયો નથી (Could not send message)',
+          isError: true,
+        );
       }
     }
   }
@@ -476,13 +501,19 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
     );
 
     if (confirmed == true) {
+      final partnerId = ref.read(chatRoomProvider(widget.conversationId)).partnerProfile?['id']?.toString();
       final success = await ref.read(matchProvider.notifier).refuseConnection(interestId);
       if (mounted) {
         if (success) {
-          ref.read(chatRoomProvider(widget.conversationId).notifier).loadMessages();
+          ref.read(chatRoomProvider(widget.conversationId).notifier).markConnectionInactive();
+          ref.read(chatRoomProvider(widget.conversationId).notifier).loadMessages(silent: true);
+          ref.invalidate(conversationsProvider);
+          if (partnerId != null && partnerId.isNotEmpty) {
+            ref.invalidate(connectionStatusProvider(partnerId));
+          }
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('સંબંધ રદ કરવામાં આવ્યો છે. વાતચીત બંધ થઈ ગઈ છે.'),
+              content: Text('કનેક્શન રદ કરવામાં આવ્યું છે. વાતચીત અને મેસેજિંગ આપમેળે બંધ થઈ ગયા છે.'),
               backgroundColor: Colors.redAccent,
             ),
           );
@@ -613,15 +644,21 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                       Container(
                         width: 7,
                         height: 7,
-                        decoration: const BoxDecoration(
-                          color: Colors.green,
+                        decoration: BoxDecoration(
+                          color: chatState.isConnectionActive ? Colors.green : Colors.redAccent,
                           shape: BoxShape.circle,
                         ),
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        isGirl ? '👰 કન્યા • સક્રિય' : '👨 વર • સક્રિય',
-                        style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                        chatState.isConnectionActive
+                            ? 'જોડાયેલ • સક્રિય (Connected)'
+                            : 'કનેક્શન રદ (Disconnected)',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: chatState.isConnectionActive ? Colors.grey.shade600 : Colors.red.shade700,
+                          fontWeight: chatState.isConnectionActive ? FontWeight.normal : FontWeight.w600,
+                        ),
                       ),
                     ],
                   ),
@@ -666,7 +703,7 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                     children: [
                       Icon(Icons.person_remove_rounded, size: 20, color: Colors.redAccent),
                       SizedBox(width: 10),
-                      Text('સંબંધ રદ કરો (Refuse)', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
+                      Text('કનેક્શન દૂર કરો (Remove)', style: TextStyle(color: Colors.redAccent, fontWeight: FontWeight.bold)),
                     ],
                   ),
                 ),

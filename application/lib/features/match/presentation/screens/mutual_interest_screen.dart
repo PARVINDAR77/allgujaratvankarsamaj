@@ -104,7 +104,7 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
     }
   }
 
-  Future<void> _cancelSentRequest(String interestId, String name) async {
+  Future<void> _cancelSentRequest(String interestId, String name, {String? profileId}) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -122,6 +122,9 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
     );
     if (confirm != true) return;
     final ok = await ref.read(matchProvider.notifier).cancelSentRequest(interestId);
+    if (ok && profileId != null && profileId.isNotEmpty) {
+      ref.invalidate(connectionStatusProvider(profileId));
+    }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(ok ? 'વિનંતી પાછી ખેંચાઈ ગઈ છે.' : 'વિનંતી કેન્સલ થઈ શકી નથી.')),
@@ -129,27 +132,33 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
     }
   }
 
-  Future<void> _refuseMutualConnection(String interestId, String name) async {
+  Future<void> _refuseMutualConnection(String interestId, String name, {String? profileId}) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('સંબંધ રદ કરો (Refuse Connection)'),
-        content: Text('શું તમે $name સાથેનો સંબંધ રદ કરવા માંગો છો? આનાથી ચેટ અને વાતચીત બંધ થઈ જશે.'),
+        title: const Text('કનેક્શન દૂર કરો (Remove Connection)'),
+        content: Text('શું તમે $name સાથેનો સંબંધ દૂર કરવા માંગો છો? આનાથી ચેટ અને વાતચીત આપમેળે બંધ થઈ જશે.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('ના (No)')),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('સંબંધ રદ કરો', style: TextStyle(color: Colors.white)),
+            child: const Text('કનેક્શન દૂર કરો', style: TextStyle(color: Colors.white)),
           ),
         ],
       ),
     );
     if (confirm != true) return;
     final ok = await ref.read(matchProvider.notifier).refuseConnection(interestId);
+    if (ok) {
+      ref.invalidate(conversationsProvider);
+      if (profileId != null && profileId.isNotEmpty) {
+        ref.invalidate(connectionStatusProvider(profileId));
+      }
+    }
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(ok ? 'સંબંધ રદ કરવામાં આવ્યો છે. ચેટિંગ બંધ કરેલ છે.' : 'સંબંધ રદ થઈ શક્યો નથી.')),
+        SnackBar(content: Text(ok ? 'કનેક્શન દૂર કરવામાં આવ્યું છે. ચેટિંગ આપમેળે બંધ કરેલ છે.' : 'સંબંધ રદ થઈ શક્યો નથી.')),
       );
     }
   }
@@ -1246,7 +1255,7 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
               ),
               const SizedBox(width: 8),
               OutlinedButton(
-                onPressed: () => _refuseMutualConnection(item.id, p.fullName),
+                onPressed: () => _refuseMutualConnection(item.id, p.fullName, profileId: p.id),
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -1378,6 +1387,9 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                 child: OutlinedButton(
                   onPressed: () async {
                     final ok = await ref.read(matchProvider.notifier).declineRequest(item.id);
+                    if (ok) {
+                      ref.invalidate(connectionStatusProvider(p.id));
+                    }
                     if (context.mounted && ok) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('વિનંતી નકારાઈ (Request Declined)')),
@@ -1398,6 +1410,10 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                 child: ElevatedButton.icon(
                   onPressed: () async {
                     final ok = await ref.read(matchProvider.notifier).acceptRequest(item.id);
+                    if (ok) {
+                      ref.invalidate(connectionStatusProvider(p.id));
+                      ref.invalidate(conversationsProvider);
+                    }
                     if (context.mounted && ok) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -1461,6 +1477,7 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
     final p = item.profile;
     if (p == null) return const SizedBox.shrink();
     final isAccepted = item.status == 'ACCEPTED';
+    final isPending = item.status == 'PENDING';
 
     return Container(
       decoration: BoxDecoration(
@@ -1518,7 +1535,9 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                             border: Border.all(color: isAccepted ? const Color(0xFF86EFAC) : const Color(0xFFBFDBFE)),
                           ),
                           child: Text(
-                            isAccepted ? 'સ્વીકારાઈ (Accepted)' : 'વિચારણા હેઠળ (Pending)',
+                            isAccepted
+                                ? 'સ્વીકારાઈ (Accepted)'
+                                : (isPending ? 'વિચારણા હેઠળ (Pending)' : 'રદ (Disconnected)'),
                             style: TextStyle(
                               color: isAccepted ? const Color(0xFF15803D) : const Color(0xFF1D4ED8),
                               fontSize: 10.5,
@@ -1572,7 +1591,7 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton(
-                  onPressed: () => _refuseMutualConnection(item.id, p.fullName),
+                  onPressed: () => _refuseMutualConnection(item.id, p.fullName, profileId: p.id),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -1583,10 +1602,10 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: Colors.red.shade700),
                   ),
                 ),
-              ] else ...[
+              ] else if (isPending) ...[
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
-                  onPressed: () => _cancelSentRequest(item.id, p.fullName),
+                  onPressed: () => _cancelSentRequest(item.id, p.fullName, profileId: p.id),
                   icon: const Icon(Icons.cancel_outlined, size: 14, color: Color(0xFF64748B)),
                   label: const Text('પાછી ખેંચો', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5, color: Color(0xFF64748B))),
                   style: OutlinedButton.styleFrom(
@@ -2428,7 +2447,7 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                   ),
                   const SizedBox(width: 8),
                   OutlinedButton(
-                    onPressed: () => _refuseMutualConnection(item.id, p.fullName),
+                    onPressed: () => _refuseMutualConnection(item.id, p.fullName, profileId: p.id),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -2534,6 +2553,9 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                     child: OutlinedButton(
                       onPressed: () async {
                         final ok = await ref.read(matchProvider.notifier).declineRequest(item.id);
+                        if (ok) {
+                          ref.invalidate(connectionStatusProvider(p.id));
+                        }
                         if (context.mounted && ok) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('વિનંતી નકારાઈ (Request Declined)')),
@@ -2557,6 +2579,10 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                     child: ElevatedButton.icon(
                       onPressed: () async {
                         final ok = await ref.read(matchProvider.notifier).acceptRequest(item.id);
+                        if (ok) {
+                          ref.invalidate(connectionStatusProvider(p.id));
+                          ref.invalidate(conversationsProvider);
+                        }
                         if (context.mounted && ok) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
@@ -2610,13 +2636,16 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
         if (p == null) return const SizedBox.shrink();
 
         final isAccepted = item.status == 'ACCEPTED';
+        final isPending = item.status == 'PENDING';
         return _buildCardWrapper(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _buildCandidateTile(
                 p,
-                badgeText: isAccepted ? 'સ્વીકારાઈ (Accepted)' : 'વિચારણા હેઠળ (Pending)',
+                badgeText: isAccepted
+                    ? 'સ્વીકારાઈ (Accepted)'
+                    : (isPending ? 'વિચારણા હેઠળ (Pending)' : 'રદ (Disconnected)'),
                 badgeColor: isAccepted ? const Color(0xFFDCFCE7) : const Color(0xFFEFF6FF),
                 badgeTextColor: isAccepted ? const Color(0xFF15803D) : const Color(0xFF1D4ED8),
                 badgeBorderColor: isAccepted ? const Color(0xFF86EFAC) : const Color(0xFFBFDBFE),
@@ -2660,7 +2689,7 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton(
-                      onPressed: () => _refuseMutualConnection(item.id, p.fullName),
+                      onPressed: () => _refuseMutualConnection(item.id, p.fullName, profileId: p.id),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -2671,10 +2700,10 @@ class _MutualInterestScreenState extends ConsumerState<MutualInterestScreen> wit
                         style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.red.shade700),
                       ),
                     ),
-                  ] else ...[
+                  ] else if (isPending) ...[
                     const SizedBox(width: 8),
                     OutlinedButton.icon(
-                      onPressed: () => _cancelSentRequest(item.id, p.fullName),
+                      onPressed: () => _cancelSentRequest(item.id, p.fullName, profileId: p.id),
                       icon: const Icon(Icons.cancel_outlined, size: 14, color: Color(0xFF64748B)),
                       label: const Text('પાછી ખેંચો', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Color(0xFF64748B))),
                       style: OutlinedButton.styleFrom(

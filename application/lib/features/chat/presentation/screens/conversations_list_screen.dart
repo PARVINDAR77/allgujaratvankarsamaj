@@ -189,21 +189,49 @@ class ConversationsListScreen extends ConsumerWidget {
                   ),
                   subtitle: Padding(
                     padding: const EdgeInsets.only(top: 4),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Expanded(
-                          child: Text(
-                            conv.lastMessage != null
-                                ? ChatMedia.previewText(conv.lastMessage)
-                                : 'નવો કનેક્શન સ્વીકારાયો! વાતચીત શરૂ કરો.',
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: conv.unreadCount > 0 ? Colors.black87 : Colors.grey.shade600,
-                              fontWeight: conv.unreadCount > 0 ? FontWeight.w600 : FontWeight.normal,
+                        if (!conv.isConnectionActive)
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 3),
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(5),
+                              border: Border.all(color: Colors.red.shade200),
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                            child: Text(
+                              'કનેક્શન રદ • મેસેજ બંધ (Disconnected)',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.red.shade700,
+                              ),
+                            ),
                           ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                conv.lastMessage != null
+                                    ? ChatMedia.previewText(conv.lastMessage)
+                                    : (conv.isConnectionActive
+                                        ? 'નવો કનેક્શન સ્વીકારાયો! વાતચીત શરૂ કરો.'
+                                        : 'કનેક્શન રદ કરવામાં આવ્યું છે.'),
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: !conv.isConnectionActive
+                                      ? Colors.grey.shade500
+                                      : (conv.unreadCount > 0 ? Colors.black87 : Colors.grey.shade600),
+                                  fontWeight: conv.unreadCount > 0 ? FontWeight.w600 : FontWeight.normal,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
