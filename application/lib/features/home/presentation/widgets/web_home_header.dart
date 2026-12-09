@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../auth/providers/auth_provider.dart';
-import '../providers/notifications_provider.dart';
 import 'community_navigation_menu.dart';
-import 'notifications_dialog.dart';
 import '../../../profile/presentation/widgets/update_password_dialog.dart';
 
 class WebHomeHeader extends ConsumerWidget implements PreferredSizeWidget {
@@ -24,7 +22,6 @@ class WebHomeHeader extends ConsumerWidget implements PreferredSizeWidget {
     final isDesktop = width >= 1100;
     final isTablet = width >= 768 && width < 1100;
     final authState = ref.watch(authNotifierProvider);
-    final unreadNotificationCount = ref.watch(unreadNotificationCountProvider);
 
     return Container(
       height: 74,
@@ -68,13 +65,7 @@ class WebHomeHeader extends ConsumerWidget implements PreferredSizeWidget {
                 const SizedBox(width: 12),
               ],
 
-              // 3. Notification Bell (if logged in)
-              if (authState.isAuthenticated) ...[
-                _buildNotificationBell(context, ref, unreadNotificationCount),
-                const SizedBox(width: 12),
-              ],
-
-              // 4. Auth Actions
+              // 3. Auth Actions
               if (isDesktop || isTablet) ...[
                 if (!authState.isAuthenticated) ...[
                   _buildLoginButton(context),
@@ -203,40 +194,6 @@ class WebHomeHeader extends ConsumerWidget implements PreferredSizeWidget {
           context.push(route);
         }
       },
-    );
-  }
-
-  Widget _buildNotificationBell(BuildContext context, WidgetRef ref, int unreadCount) {
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        IconButton(
-          icon: const Icon(Icons.notifications_outlined, color: Color(0xFFA4143D), size: 24),
-          tooltip: 'Notifications',
-          onPressed: () => showNotificationsDialog(context, ref),
-        ),
-        if (unreadCount > 0)
-          Positioned(
-            right: 6,
-            top: 6,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-              decoration: BoxDecoration(
-                color: const Color(0xFFE53935),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.white, width: 1.2),
-              ),
-              child: Text(
-                unreadCount > 99 ? '99+' : '$unreadCount',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-          ),
-      ],
     );
   }
 

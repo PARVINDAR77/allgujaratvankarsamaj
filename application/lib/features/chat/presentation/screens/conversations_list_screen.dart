@@ -8,6 +8,16 @@ import '../../../../shared/models/chat_models.dart';
 class ConversationsListScreen extends ConsumerWidget {
   const ConversationsListScreen({super.key});
 
+  String _formatConversationTime(DateTime? dt) {
+    if (dt == null) return '';
+    final local = dt.toLocal();
+    final now = DateTime.now();
+    final isToday = local.year == now.year && local.month == now.month && local.day == now.day;
+    return isToday
+        ? DateFormat('hh:mm a').format(local)
+        : DateFormat('dd MMM, hh:mm a').format(local);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final conversationsAsync = ref.watch(conversationsProvider);
@@ -96,21 +106,42 @@ class ConversationsListScreen extends ConsumerWidget {
             );
           }
 
-          return RefreshIndicator(
-            onRefresh: () => ref.read(conversationsProvider.notifier).refresh(),
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              itemCount: conversations.length,
-              separatorBuilder: (_, __) => Divider(height: 1, indent: 80, color: Colors.grey.shade200),
-              itemBuilder: (context, index) {
-                final conv = conversations[index];
-                final isGirl = conv.isFemale;
-                final primaryColor = isGirl ? const Color(0xFFC2185B) : const Color(0xFF0056D2);
-                final lightColor = isGirl ? const Color(0xFFFCE4EC) : const Color(0xFFE3F2FD);
+          return Column(
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.amber.shade50,
+                  border: Border(bottom: BorderSide(color: Colors.amber.shade200, width: 0.8)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.auto_delete_outlined, size: 16, color: Colors.amber.shade900),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'ઓટો-ડિલીટ ચેટ: બધા સંદેશા 1 કલાક પછી આપમેળે ગાયબ થઈ જશે. (Messages disappear after 1 hour)',
+                        style: TextStyle(fontSize: 11.5, color: Colors.amber.shade900, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: () => ref.read(conversationsProvider.notifier).refresh(),
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemCount: conversations.length,
+                    separatorBuilder: (_, __) => Divider(height: 1, indent: 80, color: Colors.grey.shade200),
+                    itemBuilder: (context, index) {
+                      final conv = conversations[index];
+                      final isGirl = conv.isFemale;
+                      final primaryColor = isGirl ? const Color(0xFFC2185B) : const Color(0xFF0056D2);
+                      final lightColor = isGirl ? const Color(0xFFFCE4EC) : const Color(0xFFE3F2FD);
 
-                final timeStr = conv.lastMessageAt != null
-                    ? DateFormat('dd MMM, hh:mm a').format(conv.lastMessageAt!)
-                    : '';
+                      final timeStr = _formatConversationTime(conv.lastMessageAt);
 
                 return ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -218,7 +249,7 @@ class ConversationsListScreen extends ConsumerWidget {
                                 conv.lastMessage != null
                                     ? ChatMedia.previewText(conv.lastMessage)
                                     : (conv.isConnectionActive
-                                        ? 'નવો કનેક્શન સ્વીકારાયો! વાતચીત શરૂ કરો.'
+                                        ? 'વાતચીત શરૂ કરો • સંદેશા 1 કલાકમાં ઓટો-ડિલીટ થાય છે'
                                         : 'કનેક્શન રદ કરવામાં આવ્યું છે.'),
                                 style: TextStyle(
                                   fontSize: 13,
@@ -248,8 +279,11 @@ class ConversationsListScreen extends ConsumerWidget {
                     ],
                   ),
                 );
-              },
-            ),
+                    },
+                  ),
+                ),
+              ),
+            ],
           );
         },
       ),

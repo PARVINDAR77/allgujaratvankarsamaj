@@ -1,9 +1,18 @@
+import { OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { SendMessageDto } from "./dto/send-message.dto";
-export declare class ChatService {
+export declare const CHAT_MESSAGE_TTL_SECONDS = 3600;
+export declare const CHAT_MESSAGE_TTL_MS: number;
+export declare class ChatService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma;
     private readonly logger;
+    private cleanupTimer;
     constructor(prisma: PrismaService);
+    onModuleInit(): void;
+    onModuleDestroy(): void;
+    private getExpirationCutoff;
+    private serializeMessage;
+    purgeExpiredMessages(conversationIds?: string[]): Promise<number>;
     private getMyProfile;
     getUserConversations(userId: string): Promise<{
         id: string;
@@ -26,11 +35,13 @@ export declare class ChatService {
             id: string;
         };
         lastMessage: string;
-        lastMessageAt: Date;
+        lastMessageAt: string;
         unreadCount: number;
         isConnectionActive: boolean;
         interestId: string;
-        createdAt: Date;
+        serverTime: string;
+        disappearingMessagesSeconds: number;
+        createdAt: string;
     }[]>;
     getConversationMessages(userId: string, conversationId: string): Promise<{
         conversationId: string;
@@ -52,15 +63,9 @@ export declare class ChatService {
         };
         interestId: string;
         isConnectionActive: boolean;
-        messages: {
-            content: string;
-            id: string;
-            createdAt: Date;
-            receiverId: string;
-            senderId: string;
-            conversationId: string;
-            isRead: boolean;
-        }[];
+        serverTime: string;
+        disappearingMessagesSeconds: number;
+        messages: any[];
     }>;
     getOrCreateConversationWithPartner(userId: string, partnerProfileId: string): Promise<{
         conversationId: string;
@@ -82,25 +87,11 @@ export declare class ChatService {
         };
         interestId: string;
         isConnectionActive: boolean;
-        messages: {
-            content: string;
-            id: string;
-            createdAt: Date;
-            receiverId: string;
-            senderId: string;
-            conversationId: string;
-            isRead: boolean;
-        }[];
+        serverTime: string;
+        disappearingMessagesSeconds: number;
+        messages: any[];
     }>;
-    sendMessage(userId: string, dto: SendMessageDto): Promise<{
-        content: string;
-        id: string;
-        createdAt: Date;
-        receiverId: string;
-        senderId: string;
-        conversationId: string;
-        isRead: boolean;
-    }>;
+    sendMessage(userId: string, dto: SendMessageDto): Promise<any>;
     markAsRead(userId: string, conversationId: string): Promise<import(".prisma/client").Prisma.BatchPayload>;
     deleteConversation(userId: string, conversationId: string): Promise<{
         success: boolean;

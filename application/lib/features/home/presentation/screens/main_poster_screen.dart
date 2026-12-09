@@ -3,10 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../features/advertisements/providers/advertisements_provider.dart';
-import '../providers/notifications_provider.dart';
 import '../providers/view_badge.dart';
 import '../providers/views_provider.dart';
-import '../widgets/notifications_dialog.dart';
 import '../widgets/community_navigation_menu.dart';
 import 'community_web_home_screen.dart';
 class MainPosterScreen extends ConsumerStatefulWidget {
@@ -48,7 +46,6 @@ class _MainPosterScreenState extends ConsumerState<MainPosterScreen> with Widget
       return const CommunityWebHomeScreen();
     }
 
-    final unreadNotificationCount = ref.watch(unreadNotificationCountProvider);
     final size = MediaQuery.of(context).size;
     final isMobile = size.width < 600;
 
@@ -65,7 +62,6 @@ class _MainPosterScreenState extends ConsumerState<MainPosterScreen> with Widget
                   ref,
                   constraints.maxWidth,
                   constraints.maxHeight,
-                  unreadNotificationCount,
                 );
               },
             ),
@@ -104,7 +100,6 @@ class _MainPosterScreenState extends ConsumerState<MainPosterScreen> with Widget
                       ref,
                       constraints.maxWidth,
                       constraints.maxHeight,
-                      unreadNotificationCount,
                     );
                   },
                 ),
@@ -121,7 +116,6 @@ class _MainPosterScreenState extends ConsumerState<MainPosterScreen> with Widget
     WidgetRef ref,
     double w,
     double h,
-    int unreadNotificationCount,
   ) {
     return Stack(
       children: [
@@ -152,65 +146,7 @@ class _MainPosterScreenState extends ConsumerState<MainPosterScreen> with Widget
                             ),
                           ),
 
-                          // 3. Top-Right Notification Bell Icon (🔔)
-                          Positioned(
-                            right: w * 0.02,
-                            top: h * 0.015,
-                            width: w * 0.14,
-                            height: h * 0.045,
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                Positioned.fill(
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(30),
-                                      onTap: () => showNotificationsDialog(context, ref),
-                                    ),
-                                  ),
-                                ),
-                                if (unreadNotificationCount > 0)
-                                  Positioned(
-                                    right: 4,
-                                    top: 2,
-                                    child: IgnorePointer(
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                                        constraints: const BoxConstraints(
-                                          minWidth: 20,
-                                          minHeight: 20,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFE53935),
-                                          shape: BoxShape.circle,
-                                          border: Border.all(color: Colors.white, width: 1.5),
-                                          boxShadow: const [
-                                            BoxShadow(
-                                              color: Colors.black45,
-                                              blurRadius: 4,
-                                              offset: Offset(0, 2),
-                                            ),
-                                          ],
-                                        ),
-                                        alignment: Alignment.center,
-                                        child: Text(
-                                          unreadNotificationCount > 99 ? '99+' : '$unreadNotificationCount',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
-                                            height: 1.0,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-
-                          // 4. Circle 1: Government Employees (Red)
+                          // 3. Circle 1: Government Employees (Red)
                           Positioned(
                             left: w * 0.02,
                             top: h * 0.48,

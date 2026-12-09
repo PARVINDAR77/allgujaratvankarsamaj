@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const NEW_TAG = '20261203_login_security_v88';
+const NEW_TAG = '20261209_chat_ttl_clean_v89';
 
 const htmlFiles = [
   path.join(__dirname, '../application/build/web/index.html'),
@@ -48,11 +48,11 @@ const verFiles = [
 for (const f of verFiles) {
   fs.writeFileSync(f, JSON.stringify({
     app_name: 'application',
-    version: '1.0.20',
-    build_number: '21',
+    version: '1.0.21',
+    build_number: '22',
     package_name: 'application'
   }, null, 2), 'utf8');
-  console.log(`[PASS] Updated ${f} to 1.0.20+21`);
+  console.log(`[PASS] Updated ${f} to 1.0.21+22`);
 }
 
 // Copy main.dart.js to main_dart_live.js

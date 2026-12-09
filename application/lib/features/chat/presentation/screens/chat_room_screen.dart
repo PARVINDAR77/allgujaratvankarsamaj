@@ -596,9 +596,11 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
     final primaryColor = isGirl ? const Color(0xFFC2185B) : const Color(0xFF0056D2);
     final lightColor = isGirl ? const Color(0xFFFCE4EC) : const Color(0xFFE3F2FD);
 
-    // Scroll bottom whenever messages change
+    // Scroll bottom whenever messages change or a newer message arrives
     ref.listen(chatRoomProvider(widget.conversationId), (previous, next) {
-      if (previous?.messages.length != next.messages.length) {
+      final prevLastId = previous != null && previous.messages.isNotEmpty ? previous.messages.last.id : null;
+      final nextLastId = next.messages.isNotEmpty ? next.messages.last.id : null;
+      if (prevLastId != nextLastId || previous?.messages.length != next.messages.length) {
         _scrollToBottom();
       }
     });
@@ -734,18 +736,21 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Safe Security Notice Banner
+            // 1-Hour Auto-Disappearing Messages & Privacy Notice Banner
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-              color: Colors.amber.shade50,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.amber.shade50,
+                border: Border(bottom: BorderSide(color: Colors.amber.shade200, width: 0.8)),
+              ),
               child: Row(
                 children: [
-                  Icon(Icons.lock_outline_rounded, size: 14, color: Colors.amber.shade900),
+                  Icon(Icons.auto_delete_outlined, size: 16, color: Colors.amber.shade900),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'સુરક્ષિત સંવાદ: આ ચેટ માત્ર તમે બંને જ જોઈ શકો છો. (End-to-End Private)',
-                      style: TextStyle(fontSize: 11, color: Colors.amber.shade900, fontWeight: FontWeight.w500),
+                      'ઓટો-ડિલીટ ચેટ: આ ચેટના તમામ સંદેશા 1 કલાક પછી આપમેળે ગાયબ (ડિલીટ) થઈ જશે. (Messages disappear automatically after 1 hour)',
+                      style: TextStyle(fontSize: 11.5, color: Colors.amber.shade900, fontWeight: FontWeight.w600, height: 1.3),
                     ),
                   ),
                 ],
@@ -786,7 +791,7 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                           itemBuilder: (context, index) {
                             final msg = chatState.messages[index];
                             final isMe = msg.isMe(chatState.myProfileId);
-                            final timeStr = DateFormat('hh:mm a').format(msg.createdAt);
+                            final timeStr = DateFormat('hh:mm a').format(msg.createdAt.toLocal());
                             final media = msg.media;
 
                             return Align(

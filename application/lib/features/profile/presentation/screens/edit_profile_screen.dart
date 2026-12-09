@@ -160,14 +160,12 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   String? _fatherContact;
   String? _motherName;
   String? _motherOccupation;
-  String? _guardianContact;
   int _brothersMarried = 0;
   int _brothersUnmarried = 0;
   int _sistersMarried = 0;
   int _sistersUnmarried = 0;
   String _siblingDetails = '';
   String? _mamasVillage;
-  String? _nativePlace;
   String? _aboutMe;
 
   Future<void> _pickSubPhoto() async {
@@ -707,7 +705,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               _country = profile.country ?? 'India';
               _pincode = profile.pincode;
               _pargana = profile.pargana.isNotEmpty ? profile.pargana : 'Select Pargana';
-              _nativePlace = profile.nativePlace;
               _education = profile.education.isNotEmpty ? profile.education : 'Select Degree';
               final rawEmp = profile.employmentType.toLowerCase();
               if (rawEmp.contains('gov') || rawEmp.contains('સરકારી')) {
@@ -735,7 +732,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
               _fatherContact = profile.fatherContact;
               _motherName = profile.motherName;
               _motherOccupation = profile.motherOccupation;
-              _guardianContact = profile.guardianContact;
               _brothersMarried = profile.brothersMarried;
               _brothersUnmarried = profile.brothersUnmarried;
               _sistersMarried = profile.sistersMarried;
@@ -1273,7 +1269,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
               const SizedBox(height: 24),
               // Family Details Section
-              _buildSectionHeader(Icons.family_restroom, 'Family Details (પરિવારની વિગતો અને વાલીનો સંપર્ક)'),
+              _buildSectionHeader(Icons.family_restroom, 'Family Details (પરિવારની વિગતો)'),
               const SizedBox(height: 16),
               _buildTextField('Father\'s Name (પિતાનું નામ) *', 'Enter Father\'s Name (પિતાનું નામ)', Icons.person_outline, initialValue: _fatherName ?? profile.fatherName, onChanged: (v) => _fatherName = v),
               _buildTextField('Father\'s Occupation (પિતાનો વ્યવસાય)', 'Enter Father\'s Occupation (પિતાનો વ્યવસાય)', Icons.work_outline, initialValue: _fatherOccupation ?? profile.fatherOccupation, onChanged: (v) => _fatherOccupation = v),
@@ -1289,19 +1285,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                 ],
                 onChanged: (v) => _fatherContact = v,
               ),
-              _buildTextField(
-                'Guardian Contact Number (વાલીનો સંપર્ક નંબર - 10 અંક)',
-                'Enter 10-digit Guardian Contact Number...',
-                Icons.contact_phone_outlined,
-                initialValue: _guardianContact ?? profile.guardianContact,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-                onChanged: (v) => _guardianContact = v,
-              ),
-              _buildTextField('Native Place (મૂળ વતન / પરગણું)', 'Enter Native Place (મૂળ વતન / પરગણું)', Icons.home_work_outlined, initialValue: _nativePlace ?? (profile.nativePlace ?? profile.pargana), onChanged: (v) => _nativePlace = v),
 
               const SizedBox(height: 24),
               // About Me Section
@@ -1362,7 +1345,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     if (_lastName != null) updateData['lastName'] = _lastName;
                     if (_city != null) updateData['city'] = _city;
                     if (_district != null) updateData['state'] = _district;
-                    if (_nativePlace != null) updateData['nativePlace'] = _nativePlace;
                     if (_designation != null) updateData['designation'] = _designation;
                     if (_govClass != 'Select Officer / Employee Class') updateData['govClass'] = _govClass;
                     if (_workDistrict != 'Select Work District') updateData['workDistrict'] = _workDistrict;
@@ -1376,7 +1358,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     if (_fatherName != null) updateData['fatherName'] = _fatherName;
                     if (_fatherOccupation != null) updateData['fatherOccupation'] = _fatherOccupation;
                     if (_fatherContact != null) updateData['fatherContact'] = _fatherContact;
-                    if (_guardianContact != null) updateData['guardianContact'] = _guardianContact;
                     updateData['isPhysicallyDisabled'] = _isPhysicallyDisabled;
                     if (_pwbdCategory != null) updateData['pwbdCategory'] = _pwbdCategory;
                     updateData['isAbroad'] = _isAbroad;
@@ -1516,7 +1497,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     final effectiveMobile = (_mobileNumber ?? profile.contactPhone ?? '').trim();
                     final effectiveEmail = (_emailAddress ?? profile.contactEmail ?? '').trim();
                     final effectiveFatherPhone = (_fatherContact ?? profile.fatherContact ?? '').trim();
-                    final effectiveGuardianPhone = (_guardianContact ?? profile.guardianContact ?? '').trim();
 
                     if (effectiveMobile.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(effectiveMobile)) {
                       ScaffoldMessenger.of(context).showSnackBar(
@@ -1542,16 +1522,6 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
                           content: Text('પિતાનો ફોન નંબર માન્ય 10 અંકનો હોવો જોઈએ (Father contact must be 10 digits starting with 6-9)'),
-                          backgroundColor: Colors.red,
-                        ),
-                      );
-                      return;
-                    }
-
-                    if (effectiveGuardianPhone.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(effectiveGuardianPhone)) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('વાલીનો સંપર્ક નંબર માન્ય 10 અંકનો હોવો જોઈએ (Guardian contact must be 10 digits starting with 6-9)'),
                           backgroundColor: Colors.red,
                         ),
                       );

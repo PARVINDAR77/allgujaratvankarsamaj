@@ -175,10 +175,8 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
   String _fatherContact = '';
   String _motherName = '';
   String _motherOccupation = '';
-  String _guardianContact = '';
   String _siblings = '';
   String _mamasVillage = '';
-  String _nativePlace = '';
 
   // About Me
   String _aboutMe = '';
@@ -335,7 +333,6 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
     final mobile = _mobileNumber.trim();
     final email = _emailAddress.trim();
     final fatherPhone = _fatherContact.trim();
-    final guardianPhone = _guardianContact.trim();
 
     // 1. Mobile number validation (10 digits starting with 6-9)
     if (mobile.isEmpty) {
@@ -373,17 +370,6 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('પિતાનો ફોન નંબર માન્ય 10 અંકનો હોવો જોઈએ (Father contact must be 10 digits starting with 6-9)'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
-    // 5. Guardian contact validation
-    if (guardianPhone.isNotEmpty && !RegExp(r'^[6-9]\d{9}$').hasMatch(guardianPhone)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('વાલીનો સંપર્ક નંબર માન્ય 10 અંકનો હોવો જોઈએ (Guardian contact must be 10 digits starting with 6-9)'),
           backgroundColor: Colors.red,
         ),
       );
@@ -547,8 +533,8 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
       workDistrict: _workDistrict != 'Select Work District' ? _workDistrict : null,
       district: _district.isNotEmpty ? _district : 'Ahmedabad',
       taluka: _taluka.isNotEmpty ? _taluka : 'Ahmedabad City',
-      pargana: _pargana != 'Select Pargana' ? _pargana : (_nativePlace.isNotEmpty ? _nativePlace : 'Not Specified'),
-      nativePlace: _nativePlace.isNotEmpty ? _nativePlace : (_pargana != 'Select Pargana' ? _pargana : null),
+      pargana: _pargana != 'Select Pargana' ? _pargana : 'Not Specified',
+      nativePlace: null,
       addressLine: fullAddress.isNotEmpty ? fullAddress : null,
       country: _country.isNotEmpty ? _country : 'India',
       pincode: null,
@@ -563,7 +549,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
       fatherContact: _fatherContact.isNotEmpty ? _fatherContact : null,
       motherName: null,
       motherOccupation: null,
-      guardianContact: _guardianContact.isNotEmpty ? _guardianContact : null,
+      guardianContact: null,
       siblings: null,
       mamasVillage: null,
       contactPhone: _mobileNumber.isNotEmpty ? _mobileNumber : (_mobileController.text.isNotEmpty ? _mobileController.text : null),
@@ -1161,7 +1147,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
                       SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          '🛡️ દીકરીઓની સુરક્ષા માટે:\nતમારો વ્યક્તિગત મોબાઇલ નંબર અને ઈમેઈલ આપમેળે ગુપ્ત (🔒 માત્ર મને) રહેશે. લગ્ન સંબંધ માટે નીચે દર્શાવેલ પિતા/વાલીનો સંપર્ક ખુલ્લો રહેશે. તમે કોઈપણ સમયે Privacy Settings માંથી આ બદલી શકો છો.',
+                          '🛡️ દીકરીઓની સુરક્ષા માટે:\nતમારો વ્યક્તિગત મોબાઇલ નંબર અને ઈમેઈલ આપમેળે ગુપ્ત (🔒 માત્ર મને) રહેશે. લગ્ન સંબંધ માટે નીચે દર્શાવેલ પિતાનો સંપર્ક ખુલ્લો રહેશે. તમે કોઈપણ સમયે Privacy Settings માંથી આ બદલી શકો છો.',
                           style: TextStyle(
                             fontSize: 12,
                             color: Color(0xFF880E4F),
@@ -1476,7 +1462,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
 
               const SizedBox(height: 24),
               // Family Details Section
-              _buildSectionHeader(Icons.family_restroom, 'Family Details (પરિવારની વિગતો અને વાલીનો સંપર્ક)'),
+              _buildSectionHeader(Icons.family_restroom, 'Family Details (પરિવારની વિગતો)'),
               const SizedBox(height: 16),
               _buildTextField('Father\'s Name (પિતાનું નામ) *', 'Enter Father\'s Name (પિતાનું નામ)', Icons.person_outline, onChanged: (v) => setState(() => _fatherName = v)),
               _buildTextField('Father\'s Occupation (પિતાનો વ્યવસાય)', 'Enter Father\'s Occupation (પિતાનો વ્યવસાય)', Icons.work_outline, onChanged: (v) => setState(() => _fatherOccupation = v)),
@@ -1491,18 +1477,6 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
                 ],
                 onChanged: (v) => setState(() => _fatherContact = v),
               ),
-              _buildTextField(
-                'Guardian Contact Number (વાલીનો સંપર્ક નંબર - 10 અંક)',
-                'Enter 10-digit Guardian Contact Number...',
-                Icons.contact_phone_outlined,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(10),
-                ],
-                onChanged: (v) => setState(() => _guardianContact = v),
-              ),
-              _buildTextField('Native Place (મૂળ વતન / પરગણું)', 'Enter Native Place (મૂળ વતન / પરગણું)', Icons.home_work_outlined, onChanged: (v) => setState(() => _nativePlace = v)),
 
               const SizedBox(height: 24),
               // About Me Section

@@ -3,8 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../auth/providers/auth_provider.dart';
 import '../../../profile/providers/profile_provider.dart';
-import '../providers/notifications_provider.dart';
-import 'notifications_dialog.dart';
 import '../../../profile/presentation/widgets/update_password_dialog.dart';
 
 void showCommunityNavigationMenu(BuildContext context, WidgetRef ref) {
@@ -26,7 +24,6 @@ class CommunityNavigationMenu extends ConsumerWidget {
     final maxHeight = mediaQuery.size.height * 0.90;
     final authState = ref.watch(authNotifierProvider);
     final myProfileAsync = ref.watch(myProfileProvider);
-    final unreadCount = ref.watch(unreadNotificationCountProvider);
 
     return Center(
       child: ConstrainedBox(
@@ -366,45 +363,6 @@ class CommunityNavigationMenu extends ConsumerWidget {
                           onTap: () {
                             Navigator.pop(context);
                             context.push('/advertisement');
-                          },
-                        ),
-                        _buildMenuItem(
-                          context: context,
-                          icon: Icons.notifications_active_rounded,
-                          gujaratiTitle: 'સૂચનાઓ & ઘોષણાઓ',
-                          englishSubtitle: 'Live Notifications',
-                          customIconColor: const Color(0xFF818CF8),
-                          customBgTint: const Color(0xFF4F46E5).withOpacity(0.20),
-                          badge: unreadCount > 0
-                              ? Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [Color(0xFFFF3366), Color(0xFFFF5E7E)],
-                                    ),
-                                    borderRadius: BorderRadius.circular(10),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: const Color(0xFFFF3366).withOpacity(0.5),
-                                        blurRadius: 6,
-                                        spreadRadius: 1,
-                                      ),
-                                    ],
-                                  ),
-                                  child: Text(
-                                    '$unreadCount NEW',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 0.4,
-                                    ),
-                                  ),
-                                )
-                              : null,
-                          onTap: () {
-                            Navigator.pop(context);
-                            showNotificationsDialog(context, ref);
                           },
                         ),
 

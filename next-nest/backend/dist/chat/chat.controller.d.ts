@@ -24,11 +24,13 @@ export declare class ChatController {
             id: string;
         };
         lastMessage: string;
-        lastMessageAt: Date;
+        lastMessageAt: string;
         unreadCount: number;
         isConnectionActive: boolean;
         interestId: string;
-        createdAt: Date;
+        serverTime: string;
+        disappearingMessagesSeconds: number;
+        createdAt: string;
     }[]>;
     getOrCreateConversationWithPartner(req: any, partnerProfileId: string): Promise<{
         conversationId: string;
@@ -50,15 +52,9 @@ export declare class ChatController {
         };
         interestId: string;
         isConnectionActive: boolean;
-        messages: {
-            content: string;
-            id: string;
-            createdAt: Date;
-            receiverId: string;
-            senderId: string;
-            conversationId: string;
-            isRead: boolean;
-        }[];
+        serverTime: string;
+        disappearingMessagesSeconds: number;
+        messages: any[];
     }>;
     getConversationMessages(req: any, conversationId: string): Promise<{
         conversationId: string;
@@ -80,25 +76,11 @@ export declare class ChatController {
         };
         interestId: string;
         isConnectionActive: boolean;
-        messages: {
-            content: string;
-            id: string;
-            createdAt: Date;
-            receiverId: string;
-            senderId: string;
-            conversationId: string;
-            isRead: boolean;
-        }[];
+        serverTime: string;
+        disappearingMessagesSeconds: number;
+        messages: any[];
     }>;
-    sendMessage(req: any, dto: SendMessageDto): Promise<{
-        content: string;
-        id: string;
-        createdAt: Date;
-        receiverId: string;
-        senderId: string;
-        conversationId: string;
-        isRead: boolean;
-    }>;
+    sendMessage(req: any, dto: SendMessageDto): Promise<any>;
     markAsRead(req: any, conversationId: string): Promise<import(".prisma/client").Prisma.BatchPayload>;
     deleteConversation(req: any, conversationId: string): Promise<{
         success: boolean;

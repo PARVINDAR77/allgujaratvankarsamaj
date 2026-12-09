@@ -8,46 +8,70 @@ class ChatRepository {
   ChatRepository(this._dio);
 
   Future<List<ChatConversationModel>> getConversations() async {
-    try {
-      final res = await _dio.get('/chat/conversations');
-      if (res.data is List) {
-        return (res.data as List)
-            .map((item) => ChatConversationModel.fromJson(item as Map<String, dynamic>))
-            .toList();
-      }
-      return [];
-    } catch (_) {
-      return [];
+    final res = await _dio.get(
+      '/chat/conversations',
+      queryParameters: {'_t': DateTime.now().millisecondsSinceEpoch},
+      options: Options(
+        headers: const {
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+        },
+      ),
+    );
+    if (res.data is List) {
+      return (res.data as List)
+          .map((item) => ChatConversationModel.fromJson(item as Map<String, dynamic>))
+          .toList();
     }
+    return [];
   }
 
   Future<Map<String, dynamic>> getConversationMessages(String conversationId) async {
-    try {
-      final res = await _dio.get('/chat/conversations/$conversationId/messages');
-      if (res.data is Map<String, dynamic>) {
-        final data = res.data as Map<String, dynamic>;
-        final rawMessages = data['messages'] as List? ?? [];
-        final messages = rawMessages
-            .map((m) => ChatMessageModel.fromJson(m as Map<String, dynamic>))
-            .toList();
-        return {
-          'conversationId': data['conversationId']?.toString() ?? conversationId,
-          'myProfileId': data['myProfileId']?.toString() ?? '',
-          'partnerProfile': data['partnerProfile'],
-          'interestId': data['interestId']?.toString(),
-          'isConnectionActive': data['isConnectionActive'] as bool? ?? true,
-          'messages': messages,
-        };
-      }
-      return {'messages': <ChatMessageModel>[]};
-    } catch (_) {
-      return {'messages': <ChatMessageModel>[]};
+    final res = await _dio.get(
+      '/chat/conversations/$conversationId/messages',
+      queryParameters: {'_t': DateTime.now().millisecondsSinceEpoch},
+      options: Options(
+        headers: const {
+          'Cache-Control': 'no-cache',
+          'Pragma': 'no-cache',
+        },
+      ),
+    );
+    if (res.data is Map<String, dynamic>) {
+      final data = res.data as Map<String, dynamic>;
+      final rawMessages = data['messages'] as List? ?? [];
+      final messages = rawMessages
+          .map((m) => ChatMessageModel.fromJson(m as Map<String, dynamic>))
+          .toList();
+      return {
+        'conversationId': data['conversationId']?.toString() ?? conversationId,
+        'myProfileId': data['myProfileId']?.toString() ?? '',
+        'partnerProfile': data['partnerProfile'],
+        'interestId': data['interestId']?.toString(),
+        'isConnectionActive': data['isConnectionActive'] as bool? ?? true,
+        'serverTime': data['serverTime'] != null
+            ? parseServerTimestampToLocal(data['serverTime'])
+            : null,
+        'disappearingMessagesSeconds':
+            (data['disappearingMessagesSeconds'] as num?)?.toInt() ?? chatMessageTtlSeconds,
+        'messages': messages,
+      };
     }
+    throw Exception('Invalid conversation payload');
   }
 
   Future<Map<String, dynamic>?> getOrCreateConversation(String partnerProfileId) async {
     try {
-      final res = await _dio.get('/chat/conversation-with/$partnerProfileId');
+      final res = await _dio.get(
+        '/chat/conversation-with/$partnerProfileId',
+        queryParameters: {'_t': DateTime.now().millisecondsSinceEpoch},
+        options: Options(
+          headers: const {
+            'Cache-Control': 'no-cache',
+            'Pragma': 'no-cache',
+          },
+        ),
+      );
       if (res.data is Map<String, dynamic>) {
         final data = res.data as Map<String, dynamic>;
         final rawMessages = data['messages'] as List? ?? [];
@@ -60,6 +84,11 @@ class ChatRepository {
           'partnerProfile': data['partnerProfile'],
           'interestId': data['interestId']?.toString(),
           'isConnectionActive': data['isConnectionActive'] as bool? ?? true,
+          'serverTime': data['serverTime'] != null
+              ? parseServerTimestampToLocal(data['serverTime'])
+              : null,
+          'disappearingMessagesSeconds':
+              (data['disappearingMessagesSeconds'] as num?)?.toInt() ?? chatMessageTtlSeconds,
           'messages': messages,
         };
       }

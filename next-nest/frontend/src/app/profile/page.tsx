@@ -1022,32 +1022,17 @@ export default function MyProfilePage() {
                 />
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 text-xs mb-1">
-                    મૂળ ગામ / વતન (Native Place)
-                  </label>
-                  <input
-                    type="text"
-                    value={editForm.nativePlace}
-                    onChange={(e) => setEditForm({ ...editForm, nativePlace: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-[#C49B24]"
-                    placeholder="દા.ત. પાટણ, વિસનગર"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-bold text-slate-700 text-xs mb-1">
-                    શિક્ષણ (Education)
-                  </label>
-                  <input
-                    type="text"
-                    value={editForm.education}
-                    onChange={(e) => setEditForm({ ...editForm, education: e.target.value })}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-[#C49B24]"
-                    placeholder="દા.ત. B.Tech / MBA / Graduate"
-                  />
-                </div>
+              <div>
+                <label className="block font-bold text-slate-700 text-xs mb-1">
+                  શિક્ષણ (Education)
+                </label>
+                <input
+                  type="text"
+                  value={editForm.education}
+                  onChange={(e) => setEditForm({ ...editForm, education: e.target.value })}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:border-[#C49B24]"
+                  placeholder="દા.ત. B.Tech / MBA / Graduate"
+                />
               </div>
 
               <div>

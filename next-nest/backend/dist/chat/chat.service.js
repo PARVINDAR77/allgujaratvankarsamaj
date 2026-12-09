@@ -10,13 +10,79 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 var ChatService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ChatService = void 0;
+exports.ChatService = exports.CHAT_MESSAGE_TTL_MS = exports.CHAT_MESSAGE_TTL_SECONDS = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
+exports.CHAT_MESSAGE_TTL_SECONDS = 3600;
+exports.CHAT_MESSAGE_TTL_MS = exports.CHAT_MESSAGE_TTL_SECONDS * 1000;
+const EXPIRED_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 let ChatService = ChatService_1 = class ChatService {
     constructor(prisma) {
         this.prisma = prisma;
         this.logger = new common_1.Logger(ChatService_1.name);
+        this.cleanupTimer = null;
+    }
+    onModuleInit() {
+        if (process.env.NODE_ENV === "test") {
+            return;
+        }
+        this.purgeExpiredMessages().catch((err) => {
+            this.logger.warn(`Initial expired chat purge failed: ${err?.message || err}`);
+        });
+        this.cleanupTimer = setInterval(() => {
+            this.purgeExpiredMessages().catch((err) => {
+                this.logger.warn(`Scheduled expired chat purge failed: ${err?.message || err}`);
+            });
+        }, EXPIRED_SWEEP_INTERVAL_MS);
+        if (typeof this.cleanupTimer.unref === "function") {
+            this.cleanupTimer.unref();
+        }
+    }
+    onModuleDestroy() {
+        if (this.cleanupTimer) {
+            clearInterval(this.cleanupTimer);
+            this.cleanupTimer = null;
+        }
+    }
+    getExpirationCutoff(now = new Date()) {
+        return new Date(now.getTime() - exports.CHAT_MESSAGE_TTL_MS);
+    }
+    serializeMessage(msg, fallbackNow = new Date()) {
+        const rawCreatedAt = msg?.createdAt ?? fallbackNow;
+        const createdAtDate = rawCreatedAt instanceof Date ? rawCreatedAt : new Date(rawCreatedAt);
+        const safeCreatedAt = Number.isNaN(createdAtDate.getTime())
+            ? fallbackNow
+            : createdAtDate;
+        const expiresAtDate = new Date(safeCreatedAt.getTime() + exports.CHAT_MESSAGE_TTL_MS);
+        return {
+            ...msg,
+            createdAt: safeCreatedAt.toISOString(),
+            expiresAt: expiresAtDate.toISOString(),
+            ttlSeconds: exports.CHAT_MESSAGE_TTL_SECONDS,
+        };
+    }
+    async purgeExpiredMessages(conversationIds) {
+        const cutoff = this.getExpirationCutoff();
+        const hasFilter = Array.isArray(conversationIds) && conversationIds.length > 0;
+        const deleted = await this.prisma.chatMessage.deleteMany({
+            where: {
+                ...(hasFilter ? { conversationId: { in: conversationIds } } : {}),
+                createdAt: { lt: cutoff },
+            },
+        });
+        if (typeof this.prisma.chatConversation?.updateMany === "function") {
+            await this.prisma.chatConversation.updateMany({
+                where: {
+                    ...(hasFilter ? { id: { in: conversationIds } } : {}),
+                    lastMessageAt: { lt: cutoff },
+                },
+                data: {
+                    lastMessage: null,
+                    lastMessageAt: null,
+                },
+            });
+        }
+        return deleted?.count ?? 0;
     }
     async getMyProfile(userId) {
         const profile = await this.prisma.matrimonialProfile.findUnique({
@@ -39,6 +105,12 @@ let ChatService = ChatService_1 = class ChatService {
             },
             orderBy: { updatedAt: "desc" },
         });
+        const convIds = conversations.map((c) => c.id);
+        if (convIds.length > 0) {
+            await this.purgeExpiredMessages(convIds);
+        }
+        const now = new Date();
+        const cutoff = this.getExpirationCutoff(now);
         const activeConnections = await this.prisma.matchInterest.findMany({
             where: {
                 status: "ACCEPTED",
@@ -86,19 +158,27 @@ let ChatService = ChatService_1 = class ChatService {
                     conversationId: conv.id,
                     receiverId: myProfileId,
                     isRead: false,
+                    createdAt: { gte: cutoff },
                 },
             });
             const activeInterestId = activeConnectionByPartner.get(partnerProfileId) ?? null;
+            const lastMsgDate = conv.lastMessageAt ? new Date(conv.lastMessageAt) : null;
+            const hasNonExpiredLastMsg = Boolean(conv.lastMessage &&
+                lastMsgDate &&
+                !Number.isNaN(lastMsgDate.getTime()) &&
+                lastMsgDate.getTime() >= cutoff.getTime());
             return {
                 id: conv.id,
                 partnerProfileId,
                 partnerProfile,
-                lastMessage: conv.lastMessage,
-                lastMessageAt: conv.lastMessageAt || conv.updatedAt,
+                lastMessage: hasNonExpiredLastMsg ? conv.lastMessage : null,
+                lastMessageAt: hasNonExpiredLastMsg && lastMsgDate ? lastMsgDate.toISOString() : null,
                 unreadCount,
                 isConnectionActive: Boolean(activeInterestId),
                 interestId: activeInterestId,
-                createdAt: conv.createdAt,
+                serverTime: now.toISOString(),
+                disappearingMessagesSeconds: exports.CHAT_MESSAGE_TTL_SECONDS,
+                createdAt: conv.createdAt instanceof Date ? conv.createdAt.toISOString() : conv.createdAt,
             };
         }));
         return results;
@@ -116,16 +196,23 @@ let ChatService = ChatService_1 = class ChatService {
             conv.participant2Id !== myProfileId) {
             throw new common_1.ForbiddenException("You do not have access to this conversation");
         }
+        await this.purgeExpiredMessages([conversationId]);
+        const now = new Date();
+        const cutoff = this.getExpirationCutoff(now);
         await this.prisma.chatMessage.updateMany({
             where: {
                 conversationId,
                 receiverId: myProfileId,
                 isRead: false,
+                createdAt: { gte: cutoff },
             },
             data: { isRead: true },
         });
         const messages = await this.prisma.chatMessage.findMany({
-            where: { conversationId },
+            where: {
+                conversationId,
+                createdAt: { gte: cutoff },
+            },
             orderBy: { createdAt: "asc" },
             take: 200,
         });
@@ -162,7 +249,9 @@ let ChatService = ChatService_1 = class ChatService {
             partnerProfile,
             interestId: activeConnection ? activeConnection.id : null,
             isConnectionActive: Boolean(activeConnection),
-            messages,
+            serverTime: now.toISOString(),
+            disappearingMessagesSeconds: exports.CHAT_MESSAGE_TTL_SECONDS,
+            messages: messages.map((m) => this.serializeMessage(m, now)),
         };
     }
     async getOrCreateConversationWithPartner(userId, partnerProfileId) {
@@ -271,61 +360,39 @@ let ChatService = ChatService_1 = class ChatService {
         if (!activeConnection) {
             throw new common_1.ForbiddenException("આ સભ્ય સાથેનો સંબંધ રદ થયેલ છે, જેથી વાતચીત બંધ કરવામાં આવી છે (Connection has been refused/disconnected. Messaging has been stopped.)");
         }
+        await this.purgeExpiredMessages([conversationId]);
+        const now = new Date();
+        const trimmedContent = dto.content.trim();
         const message = await this.prisma.chatMessage.create({
             data: {
                 conversationId,
                 senderId: myProfileId,
                 receiverId: targetReceiverId,
-                content: dto.content.trim(),
+                content: trimmedContent,
+                createdAt: now,
             },
         });
         await this.prisma.chatConversation.update({
             where: { id: conversationId },
             data: {
-                lastMessage: dto.content.trim(),
-                lastMessageAt: new Date(),
+                lastMessage: trimmedContent,
+                lastMessageAt: now,
             },
         });
-        try {
-            const receiverProfile = await this.prisma.matrimonialProfile.findUnique({
-                where: { id: targetReceiverId },
-            });
-            if (receiverProfile?.userId) {
-                const senderName = `${myProfile.firstName} ${myProfile.lastName}`.trim();
-                await this.prisma.userNotification.create({
-                    data: {
-                        userId: receiverProfile.userId,
-                        title: `💬 નવો સંદેશો: ${senderName}`,
-                        message: (() => {
-                            const c = dto.content.trim();
-                            if (c.startsWith("[IMAGE]"))
-                                return "📷 ફોટો મોકલ્યો (Sent a photo)";
-                            if (c.startsWith("[VIDEO]"))
-                                return "🎥 વિડિયો મોકલ્યો (Sent a video)";
-                            if (c.startsWith("[PDF]"))
-                                return "📄 PDF દસ્તાવેજ મોકલ્યો (Sent a document)";
-                            return c.length > 50 ? `${c.substring(0, 47)}...` : c;
-                        })(),
-                        type: "NEW_MESSAGE",
-                        metadata: JSON.stringify({
-                            conversationId,
-                            senderProfileId: myProfileId,
-                            senderName,
-                        }),
-                    },
-                });
-            }
-        }
-        catch (_) { }
-        return message;
+        return {
+            ...this.serializeMessage(message, now),
+            serverTime: now.toISOString(),
+        };
     }
     async markAsRead(userId, conversationId) {
         const myProfile = await this.getMyProfile(userId);
+        const cutoff = this.getExpirationCutoff();
         return this.prisma.chatMessage.updateMany({
             where: {
                 conversationId,
                 receiverId: myProfile.id,
                 isRead: false,
+                createdAt: { gte: cutoff },
             },
             data: { isRead: true },
         });
@@ -400,8 +467,12 @@ let ChatService = ChatService_1 = class ChatService {
         await this.prisma.chatMessage.delete({
             where: { id: messageId },
         });
+        const cutoff = this.getExpirationCutoff();
         const lastRemaining = await this.prisma.chatMessage.findFirst({
-            where: { conversationId },
+            where: {
+                conversationId,
+                createdAt: { gte: cutoff },
+            },
             orderBy: { createdAt: "desc" },
         });
         await this.prisma.chatConversation.update({

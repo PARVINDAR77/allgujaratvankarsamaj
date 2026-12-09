@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { adminApi, AdminProfileItem, AdminUserItem } from "@/lib/admin-api";
@@ -9,17 +9,6 @@ interface AdminHeaderProps {
   onToggleSidebar: () => void;
   title: string;
   subtitle?: string;
-}
-
-interface LiveNotificationItem {
-  id: string;
-  title: string;
-  message: string;
-  time: string;
-  route: string;
-  type: "VERIFICATION" | "USER" | "SYSTEM";
-  icon: string;
-  isRead: boolean;
 }
 
 interface AdminNavPage {
@@ -49,7 +38,6 @@ const ADMIN_NAV_PAGES: AdminNavPage[] = [
   { name: "Parganas Directory", gujarati: "પરગણા યાદી", href: "/admin/parganas", icon: "🏛️", category: "Locations", keywords: "pargana parganas region વિસ્તાર પરગણું ૧૨ પરગણા", permissionKey: "locations" },
   { name: "Advertisements & Banners", gujarati: "જાહેરાત અને બેનર્સ", href: "/admin/advertisements", icon: "📢", category: "Marketing", keywords: "ads advertisements banners જાહેરાત પ્રમોશન સ્પોન્સર", permissionKey: "advertisements" },
   { name: "Home Screen Banners", gujarati: "હોમ સ્ક્રીન બેનર્સ", href: "/admin/home-screen", icon: "📱", category: "App Setup", keywords: "home screen mobile app banners હોમ સ્ક્રીન", permissionKey: "home_screen" },
-  { name: "Notifications Broadcast", gujarati: "સંદેશાઓ / નોટિફિકેશન", href: "/admin/notifications", icon: "🔔", category: "System", keywords: "notifications broadcast push alert સૂચના મેસેજ", permissionKey: "notifications" },
   { name: "Reports & Grievances", gujarati: "ફરિયાદ નિવારણ", href: "/admin/reports", icon: "📈", category: "Moderation", keywords: "reports complaints issues flag ફરિયાદ બ્લોક રિપોર્ટ", permissionKey: "reports" },
   { name: "OTP & SMS Analytics", gujarati: "ઓટીપી વિશ્લેષણ", href: "/admin/otp-analytics", icon: "💬", category: "System", keywords: "otp sms analytics ઓટીપી એસએમએસ", permissionKey: "otp_analytics" },
   { name: "System Settings", gujarati: "સિસ્ટમ સેટિંગ્સ", href: "/admin/settings", icon: "⚙️", category: "System", keywords: "settings config maintenance સેટિંગ્સ સિસ્ટમ", permissionKey: "settings" },
@@ -61,7 +49,6 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   subtitle = "Welcome to All Gujarat Vankar Samaj Admin Panel",
 }) => {
   const router = useRouter();
-  const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -72,9 +59,6 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   const [isLoadingSearchData, setIsLoadingSearchData] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  const [notifications, setNotifications] = useState<LiveNotificationItem[]>([]);
-  const [isLoadingNotifs, setIsLoadingNotifs] = useState(false);
-  const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
   // Admin user data from session
@@ -104,9 +88,6 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   // Close dropdowns on outside click
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
-        setShowNotifications(false);
-      }
       if (profileRef.current && !profileRef.current.contains(event.target as Node)) {
         setShowProfileMenu(false);
       }
@@ -114,129 +95,6 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
-
-  // Fetch real-time live admin notifications from backend
-  const fetchLiveNotifications = useCallback(async () => {
-    try {
-      setIsLoadingNotifs(true);
-      const readIds = new Set<string>();
-      try {
-        const stored = localStorage.getItem("admin_read_notification_ids");
-        if (stored) {
-          const arr = JSON.parse(stored);
-          if (Array.isArray(arr)) arr.forEach((id: string) => readIds.add(id));
-        }
-      } catch (_) {}
-
-      const items: LiveNotificationItem[] = [];
-
-      // 1. Fetch real pending verifications (High Priority)
-      try {
-        const verifData = await adminApi.getVerifications();
-        const verifList = Array.isArray(verifData) ? verifData : ((verifData as any)?.data || []);
-        
-        const pendingVerifs = verifList.filter((v: any) => v.status === "PENDING");
-        for (const v of pendingVerifs.slice(0, 10)) {
-          const candidateName = v.profile?.name || v.profile?.firstName || "Candidate";
-          const docType = v.documentType || "ID Document";
-          const id = `verif-${v.id}`;
-          items.push({
-            id,
-            title: "ઓળખ ચકાસણી બાકી (Pending Verification)",
-            message: `${candidateName} એ ${docType} ચકાસણી માટે મોકલેલ છે.`,
-            time: v.createdAt || new Date().toISOString(),
-            route: "/admin/verifications",
-            type: "VERIFICATION",
-            icon: "🛡️",
-            isRead: readIds.has(id),
-          });
-        }
-      } catch (_) {}
-
-      // 2. Fetch dashboard stats for recent registrations
-      try {
-        const stats = await adminApi.getDashboardStats();
-        if (stats?.recentUsers && Array.isArray(stats.recentUsers)) {
-          for (const u of stats.recentUsers.slice(0, 5)) {
-            const id = `user-${u.id}`;
-            const name = u.name || "નવું સભ્ય";
-            const pargana = u.pargana && u.pargana !== "Not Set" ? u.pargana : "સમાજ";
-            items.push({
-              id,
-              title: "નવું સભ્ય નોંધણી (New Candidate)",
-              message: `${name} (${pargana}) એ પોર્ટલ પર નોંધણી કરી.`,
-              time: u.createdAt || new Date().toISOString(),
-              route: "/admin/users",
-              type: "USER",
-              icon: "👤",
-              isRead: readIds.has(id),
-            });
-          }
-        }
-      } catch (_) {}
-
-      // Sort by time descending
-      items.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
-
-      // Fallback greeting if brand new system with 0 activity
-      if (items.length === 0) {
-        items.push({
-          id: "sys-welcome",
-          title: "સિસ્ટમ સક્રિય છે (System Active)",
-          message: "તમામ રેકોર્ડ્સ અને ચકાસણી અપ-ટૂ-ડેટ છે. કોઈ પેન્ડિંગ વિનંતી નથી.",
-          time: new Date().toISOString(),
-          route: "/admin/dashboard",
-          type: "SYSTEM",
-          icon: "✅",
-          isRead: true,
-        });
-      }
-
-      setNotifications(items);
-    } catch (err) {
-      console.error("Live notifications fetch error:", err);
-    } finally {
-      setIsLoadingNotifs(false);
-    }
-  }, []);
-
-  // Initial fetch and 60-second live polling (only when page is actively visible)
-  useEffect(() => {
-    fetchLiveNotifications();
-    const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "visible") {
-        fetchLiveNotifications();
-      }
-    }, 60000);
-    return () => clearInterval(interval);
-  }, [fetchLiveNotifications]);
-
-  const unreadCount = notifications.filter((n) => !n.isRead).length;
-
-  const markAllAsRead = () => {
-    try {
-      const allIds = notifications.map((n) => n.id);
-      localStorage.setItem("admin_read_notification_ids", JSON.stringify(allIds));
-    } catch (_) {}
-    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-  };
-
-  const handleNotificationClick = (item: LiveNotificationItem) => {
-    try {
-      const stored = localStorage.getItem("admin_read_notification_ids");
-      const readList = stored ? JSON.parse(stored) : [];
-      if (!readList.includes(item.id)) {
-        readList.push(item.id);
-        localStorage.setItem("admin_read_notification_ids", JSON.stringify(readList));
-      }
-    } catch (_) {}
-
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === item.id ? { ...n, isRead: true } : n))
-    );
-    setShowNotifications(false);
-    router.push(item.route);
-  };
 
   // Focus search input when search opens
   useEffect(() => {
@@ -365,24 +223,6 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
     router.push(`/admin/users?search=${encodeURIComponent(query)}`);
   };
 
-  const formatRelativeTime = (isoString: string) => {
-    try {
-      const date = new Date(isoString);
-      const diffMs = Date.now() - date.getTime();
-      const diffMins = Math.floor(diffMs / 60000);
-      const diffHours = Math.floor(diffMins / 60);
-      const diffDays = Math.floor(diffHours / 24);
-
-      if (diffMins < 1) return "હમણાં જ (Just now)";
-      if (diffMins < 60) return `${diffMins} મિનિટ પહેલાં`;
-      if (diffHours < 24) return `${diffHours} કલાક પહેલાં`;
-      if (diffDays === 1) return "ગઈકાલે (Yesterday)";
-      return date.toLocaleDateString("gu-IN", { month: "short", day: "numeric" });
-    } catch (_) {
-      return "તાજેતરમાં";
-    }
-  };
-
   return (
     <header
       style={{
@@ -483,194 +323,11 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
           </kbd>
         </button>
 
-        {/* --- LIVE INTERACTIVE NOTIFICATION BELL (🔔) --- */}
-        <div ref={notifRef} className="relative">
-          <button
-            onClick={() => {
-              setShowNotifications(!showNotifications);
-              setShowProfileMenu(false);
-              fetchLiveNotifications();
-            }}
-            style={{
-              width: "40px",
-              height: "40px",
-              borderRadius: "50%",
-              backgroundColor: "#0B1A33",
-              border: unreadCount > 0 ? "1.5px solid #F59E0B" : "1px solid rgba(212, 175, 55, 0.3)",
-              color: "#FFFFFF",
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: "16px",
-              position: "relative",
-              boxShadow: unreadCount > 0 ? "0 0 12px rgba(245, 158, 11, 0.35)" : "none",
-            }}
-            className="hover:border-[#D4AF37] transition-all hover:scale-105 active:scale-95"
-            aria-label="Live Notifications"
-            title={unreadCount > 0 ? `${unreadCount} નવી સૂચનાઓ` : "સૂચનાઓ (Notifications)"}
-          >
-            🔔
-            {unreadCount > 0 && (
-              <span
-                style={{
-                  top: "-2px",
-                  right: "-2px",
-                  minWidth: "18px",
-                  height: "18px",
-                  padding: "0 4px",
-                  backgroundColor: "#EF4444",
-                  color: "#FFFFFF",
-                  boxShadow: "0 2px 8px rgba(239, 68, 68, 0.6)",
-                  border: "1.5px solid #071120",
-                }}
-                className="flex justify-center items-center font-black absolute rounded-full text-[10px] animate-pulse"
-              >
-                {unreadCount > 99 ? "99+" : unreadCount}
-              </span>
-            )}
-          </button>
-
-          {/* Real-time Notification Dropdown Drawer */}
-          {showNotifications && (
-            <div
-              style={{
-                marginTop: "10px",
-                width: "360px",
-                maxWidth: "calc(100vw - 32px)",
-                backgroundColor: "#071324",
-                boxShadow: "0 15px 45px rgba(0, 0, 0, 0.75)",
-                zIndex: 50,
-                border: "1px solid rgba(212, 175, 55, 0.35)",
-              }}
-              className="absolute right-0 rounded-2xl p-4 animate-in fade-in slide-in-from-top-2 duration-200"
-            >
-              {/* Dropdown Header */}
-              <div
-                style={{
-                  paddingBottom: "10px",
-                  borderBottom: "1px solid rgba(212, 175, 55, 0.2)",
-                  marginBottom: "12px",
-                }}
-                className="flex justify-between items-center"
-              >
-                <div className="flex items-center gap-2">
-                  <span className="text-base">🔔</span>
-                  <span className="font-extrabold text-white text-sm">
-                    સૂચનાઓ (Notifications)
-                  </span>
-                  {unreadCount > 0 && (
-                    <span className="bg-red-500/20 text-red-400 border border-red-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full">
-                      {unreadCount} નવી
-                    </span>
-                  )}
-                </div>
-                {unreadCount > 0 && (
-                  <button
-                    onClick={markAllAsRead}
-                    className="font-bold text-[#D4AF37] hover:text-[#F3E5AB] text-xs transition-colors cursor-pointer bg-transparent border-none p-0"
-                  >
-                    બધી વંચાઈ ગઈ (Mark read)
-                  </button>
-                )}
-              </div>
-
-              {/* Notification Items List */}
-              <div
-                style={{ maxHeight: "360px", overflowY: "auto" }}
-                className="flex flex-col gap-2.5 custom-scrollbar pr-1"
-              >
-                {isLoadingNotifs && notifications.length === 0 ? (
-                  <div className="flex justify-center items-center py-8 text-slate-400 text-xs gap-2">
-                    <span className="animate-spin text-base">⏳</span>
-                    <span>સૂચનાઓ લાવી રહ્યું છે...</span>
-                  </div>
-                ) : notifications.length === 0 ? (
-                  <div className="text-center py-8 text-slate-400">
-                    <p className="text-2xl mb-1">🎉</p>
-                    <p className="text-xs font-semibold text-white">બધી બાબતો પૂર્ણ છે!</p>
-                    <p className="text-[11px] text-slate-400">કોઈ નવી અથવા બાકી સૂચના નથી.</p>
-                  </div>
-                ) : (
-                  notifications.map((item) => (
-                    <div
-                      key={item.id}
-                      onClick={() => handleNotificationClick(item)}
-                      style={{
-                        padding: "10px 12px",
-                        borderRadius: "12px",
-                        backgroundColor: item.isRead ? "rgba(11, 26, 51, 0.6)" : "rgba(212, 175, 55, 0.1)",
-                        border: item.isRead
-                          ? "1px solid rgba(255, 255, 255, 0.08)"
-                          : "1px solid rgba(212, 175, 55, 0.4)",
-                        cursor: "pointer",
-                        transition: "all 0.2s ease",
-                      }}
-                      className="hover:bg-[#0F254B] hover:border-[#D4AF37] group flex items-start gap-3"
-                    >
-                      <span className="text-lg mt-0.5 shrink-0 p-1.5 rounded-lg bg-black/30 border border-white/10">
-                        {item.icon}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-1">
-                          <p className="font-bold text-white text-xs truncate group-hover:text-[#F3E5AB]">
-                            {item.title}
-                          </p>
-                          {!item.isRead && (
-                            <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0 shadow-[0_0_6px_#F59E0B]"></span>
-                          )}
-                        </div>
-                        <p className="text-slate-300 text-[11px] mt-0.5 line-clamp-2 leading-tight">
-                          {item.message}
-                        </p>
-                        <div className="flex items-center justify-between mt-1.5">
-                          <span className="text-[10px] font-semibold text-[#D4AF37]">
-                            {formatRelativeTime(item.time)}
-                          </span>
-                          <span className="text-[10px] font-bold text-slate-400 group-hover:text-white group-hover:translate-x-0.5 transition-all">
-                            તપાસો →
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-
-              {/* Bottom Quick Action Footer */}
-              <div
-                style={{
-                  marginTop: "12px",
-                  paddingTop: "10px",
-                  borderTop: "1px solid rgba(212, 175, 55, 0.15)",
-                }}
-                className="flex items-center justify-between text-xs"
-              >
-                <Link
-                  href="/admin/verifications"
-                  onClick={() => setShowNotifications(false)}
-                  className="font-bold text-[#D4AF37] hover:underline"
-                >
-                  ઓળખ ચકાસણી પેન્ડિંગ જુઓ →
-                </Link>
-                <button
-                  onClick={fetchLiveNotifications}
-                  className="text-slate-400 hover:text-white text-[11px] font-semibold bg-transparent border-none cursor-pointer"
-                  title="રીફ્રેશ કરો"
-                >
-                  🔄 રીફ્રેશ
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
         {/* Admin Profile Dropdown */}
         <div ref={profileRef} className="relative">
           <button
             onClick={() => {
               setShowProfileMenu(!showProfileMenu);
-              setShowNotifications(false);
             }}
             className={`flex items-center gap-2.5 bg-[#0B1A33] hover:bg-[#0F2344] border transition-all duration-200 rounded-full py-1 px-3 sm:px-3.5 cursor-pointer shadow-md ${
               showProfileMenu
@@ -870,30 +527,6 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                     </div>
                     <p className="text-[10px] text-slate-400 truncate">
                       DLT telemetry, delivery logs & lockouts
-                    </p>
-                  </div>
-                </Link>
-
-                {/* Broadcast Notifications */}
-                <Link
-                  href="/admin/notifications"
-                  onClick={() => setShowProfileMenu(false)}
-                  className="flex items-center gap-3 p-2 rounded-xl hover:bg-white/[0.08] border border-transparent hover:border-purple-400/30 transition-all group cursor-pointer"
-                >
-                  <div className="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/25 flex items-center justify-center text-sm text-purple-300 group-hover:scale-105 group-hover:bg-purple-500/20 transition-all shrink-0">
-                    📢
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-200 group-hover:text-white transition-colors">
-                        Broadcast Notice
-                      </span>
-                      <span className="text-slate-500 group-hover:text-purple-400 group-hover:translate-x-0.5 transition-all text-xs font-bold">
-                        →
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-slate-400 truncate">
-                      Dispatch push alerts to community users
                     </p>
                   </div>
                 </Link>

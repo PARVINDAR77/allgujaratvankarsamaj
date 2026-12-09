@@ -248,15 +248,7 @@ class _CandidateProfileDetailScreenState
                         ),
                       _buildDetailRow('માતાનું નામ (Mother\'s Name)', profile.motherName ?? 'Not specified'),
                       _buildDetailRow('માતાનો વ્યવસાય (Mother\'s Occupation)', profile.motherOccupation ?? 'Not specified'),
-                      if (profile.guardianContact != null && profile.guardianContact!.isNotEmpty)
-                        _buildContactRowWithAction(
-                          'વાલીનો સંપર્ક (Guardian Contact)',
-                          profile.guardianContact!,
-                          Icons.phone,
-                          Colors.teal,
-                        ),
                       _buildDetailRow('મોસાળ / મોસાળનું ગામ (Mama\'s Village / Mosal)', profile.mamasVillage ?? 'Not specified'),
-                      _buildDetailRow('મૂળ વતન / પરગણું (Native Place / Pargana)', profile.nativePlace ?? (profile.pargana.isNotEmpty ? profile.pargana : 'Not specified')),
                       const SizedBox(height: 12),
                       const Divider(height: 1, color: Color(0xFFF1F5F9)),
                       const SizedBox(height: 12),
@@ -2822,7 +2814,6 @@ class _CandidateProfileDetailScreenState
               _WebGridItem('માતાનું નામ (Mother\'s Name)', profile.motherName ?? 'Not specified'),
               _WebGridItem('માતાનો વ્યવસાય (Mother\'s Occupation)', profile.motherOccupation ?? 'Not specified'),
               _WebGridItem('મોસાળ / મોસાળનું ગામ (Mama\'s Village / Mosal)', profile.mamasVillage ?? 'Not specified'),
-              _WebGridItem('મૂળ વતન / પરગણું (Native Place / Pargana)', profile.nativePlace ?? (profile.pargana.isNotEmpty ? profile.pargana : 'Not specified')),
             ]),
             if (profile.fatherContact != null && profile.fatherContact!.isNotEmpty) ...[
               const SizedBox(height: 12),
@@ -2831,15 +2822,6 @@ class _CandidateProfileDetailScreenState
                 profile.fatherContact!,
                 Icons.phone,
                 Colors.green,
-              ),
-            ],
-            if (profile.guardianContact != null && profile.guardianContact!.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              _buildContactRowWithAction(
-                'વાલીનો સંપર્ક (Guardian Contact)',
-                profile.guardianContact!,
-                Icons.phone,
-                Colors.teal,
               ),
             ],
             const SizedBox(height: 18),

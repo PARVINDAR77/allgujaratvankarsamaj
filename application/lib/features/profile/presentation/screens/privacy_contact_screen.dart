@@ -244,16 +244,6 @@ class _PrivacyContactScreenState extends ConsumerState<PrivacyContactScreen> {
                           },
                         ),
                         _buildDivider(),
-                        _buildPrivacyDropdownRow(
-                          icon: Icons.groups_outlined,
-                          title: 'વાલીનો સંપર્ક',
-                          subtitle: 'તમારા સંપર્કની માહિતી અન્ય વાલીઓને દેખાડવી કે નહી.',
-                          value: _guardianPrivacy,
-                          onChanged: (val) {
-                            if (val != null) _updatePrivacySetting(guardian: val);
-                          },
-                        ),
-                        _buildDivider(),
                         
                         // Switch Row for Class Group
                         Padding(
@@ -344,8 +334,6 @@ class _PrivacyContactScreenState extends ConsumerState<PrivacyContactScreen> {
                         _buildSummaryRow('ઈમેઈલ સરનામું', _emailPrivacy),
                         _buildDivider(),
                         _buildSummaryRow('ઘરનું સરનામું', _addressPrivacy),
-                        _buildDivider(),
-                        _buildSummaryRow('વાલીનો સંપર્ક', _guardianPrivacy),
                       ],
                     ),
                   ),

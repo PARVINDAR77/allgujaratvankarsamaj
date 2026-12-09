@@ -1,3 +1,27 @@
+const int chatMessageTtlSeconds = 3600; // 1 hour auto-disappearing TTL
+
+/// Parses a server ISO-8601 UTC timestamp into the user's local device timezone (e.g. IST +05:30).
+/// Any timestamp string without an explicit timezone suffix ('Z' or +/-HH:MM) is treated as UTC
+/// before calling `.toLocal()`, preventing 5h30m UTC-vs-IST display mismatches.
+DateTime parseServerTimestampToLocal(dynamic raw, {DateTime? fallback}) {
+  if (raw == null) return (fallback ?? DateTime.now()).toLocal();
+  if (raw is DateTime) {
+    return raw.isUtc ? raw.toLocal() : raw;
+  }
+  var str = raw.toString().trim();
+  if (str.isEmpty) return (fallback ?? DateTime.now()).toLocal();
+
+  if (str.contains(' ') && !str.contains('T')) {
+    str = str.replaceFirst(' ', 'T');
+  }
+
+  final hasExplicitTz = RegExp(r'(Z|[+-]\d{2}:?\d{2})$', caseSensitive: false).hasMatch(str);
+  final normalized = hasExplicitTz ? str : '${str}Z';
+  final parsed = DateTime.tryParse(normalized) ?? DateTime.tryParse(str);
+  if (parsed == null) return (fallback ?? DateTime.now()).toLocal();
+  return parsed.toLocal();
+}
+
 class ChatMessageModel {
   final String id;
   final String conversationId;
@@ -6,6 +30,7 @@ class ChatMessageModel {
   final String content;
   final bool isRead;
   final DateTime createdAt;
+  final DateTime expiresAt;
 
   ChatMessageModel({
     required this.id,
@@ -15,9 +40,18 @@ class ChatMessageModel {
     required this.content,
     required this.isRead,
     required this.createdAt,
-  });
+    DateTime? expiresAt,
+  }) : expiresAt = expiresAt ?? createdAt.add(const Duration(seconds: chatMessageTtlSeconds));
 
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
+    final created = parseServerTimestampToLocal(
+      json['createdAt'] ?? json['created_at'],
+    );
+    final rawExpires = json['expiresAt'] ?? json['expires_at'];
+    final expires = rawExpires != null
+        ? parseServerTimestampToLocal(rawExpires)
+        : created.add(const Duration(seconds: chatMessageTtlSeconds));
+
     return ChatMessageModel(
       id: json['id']?.toString() ?? '',
       conversationId: json['conversationId']?.toString() ?? json['conversation_id']?.toString() ?? '',
@@ -25,13 +59,14 @@ class ChatMessageModel {
       receiverId: json['receiverId']?.toString() ?? json['receiver_id']?.toString() ?? '',
       content: json['content']?.toString() ?? '',
       isRead: json['isRead'] == true || json['is_read'] == 1 || json['is_read'] == true,
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
-          : (json['created_at'] != null ? DateTime.tryParse(json['created_at'].toString()) ?? DateTime.now() : DateTime.now()),
+      createdAt: created,
+      expiresAt: expires,
     );
   }
 
   bool isMe(String myProfileId) => senderId == myProfileId;
+
+  bool isExpiredAt(DateTime effectiveNow) => !expiresAt.isAfter(effectiveNow);
 
   /// Parsed media attachment (null for plain text messages).
   ChatMedia? get media => ChatMedia.tryParse(content);
@@ -175,7 +210,7 @@ class ChatConversationModel {
       partnerDesignation: designation,
       lastMessage: json['lastMessage']?.toString(),
       lastMessageAt: json['lastMessageAt'] != null
-          ? DateTime.tryParse(json['lastMessageAt'].toString())
+          ? parseServerTimestampToLocal(json['lastMessageAt'])
           : null,
       unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
       isConnectionActive: json['isConnectionActive'] as bool? ?? true,

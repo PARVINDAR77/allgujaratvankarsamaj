@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../app/theme/app_colors.dart';
+import '../../../features/chat/providers/chat_provider.dart';
 import '../../../features/match/providers/match_provider.dart';
 import '../../../features/profile/providers/profile_provider.dart';
 import '../../widgets/whatsapp_icon.dart';
@@ -16,6 +17,7 @@ class MainNavigationScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final matchState = ref.watch(matchProvider);
     final receivedRequestsCount = matchState.receivedInterests.length;
+    final unreadMessagesCount = ref.watch(unreadChatCountProvider);
     final isDesktopWeb = kIsWeb && MediaQuery.of(context).size.width >= 900;
 
     return Scaffold(
@@ -64,6 +66,11 @@ class MainNavigationScreen extends ConsumerWidget {
               ref.read(matchProvider.notifier).loadAll(silent: true);
             }
 
+            if (index == 3) {
+              // Refresh active chat list when opening મેસેજ tab
+              ref.read(conversationsProvider.notifier).loadConversations(silent: true);
+            }
+
             navigationShell.goBranch(
               index,
               initialLocation: index == navigationShell.currentIndex,
@@ -93,9 +100,21 @@ class MainNavigationScreen extends ConsumerWidget {
               ),
               label: 'મેળ',
             ),
-            const BottomNavigationBarItem(
-              icon: WhatsAppIcon(size: 24, color: Colors.white60),
-              activeIcon: WhatsAppIcon(size: 24, color: AppColors.secondary),
+            BottomNavigationBarItem(
+              icon: Badge.count(
+                count: unreadMessagesCount,
+                isLabelVisible: unreadMessagesCount > 0,
+                backgroundColor: const Color(0xFFEF4444),
+                textColor: Colors.white,
+                child: const WhatsAppIcon(size: 24, color: Colors.white60),
+              ),
+              activeIcon: Badge.count(
+                count: unreadMessagesCount,
+                isLabelVisible: unreadMessagesCount > 0,
+                backgroundColor: const Color(0xFFEF4444),
+                textColor: Colors.white,
+                child: const WhatsAppIcon(size: 24, color: AppColors.secondary),
+              ),
               label: 'મેસેજ',
             ),
             const BottomNavigationBarItem(icon: Icon(Icons.person), label: 'પ્રોફાઈલ'),
