@@ -149,8 +149,8 @@ UPDATE users
 SET gender = 'FEMALE' 
 WHERE id IN (SELECT user_id FROM matrimonial_profiles WHERE gender = 'FEMALE');
 ALTER TABLE matrimonial_profiles MODIFY COLUMN marital_status ENUM('NEVER_MARRIED', 'MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED') NOT NULL DEFAULT 'NEVER_MARRIED';
-ALTER TABLE matrimonial_profiles ADD COLUMN id_proof_number VARCHAR(191) NULL;
-ALTER TABLE verification_requests ADD COLUMN document_number VARCHAR(191) NULL;
+ALTER TABLE matrimonial_profiles ADD COLUMN IF NOT EXISTS id_proof_number VARCHAR(191) NULL;
+ALTER TABLE verification_requests ADD COLUMN IF NOT EXISTS document_number VARCHAR(191) NULL;
 UPDATE \`pavan_prernadata\` SET \`name\` = 'Pavan Prernadata', \`gujarati_name\` = 'પાવન પ્રેરણાદાતા' WHERE LOWER(\`name\`) LIKE '%prendata%' OR LOWER(\`name\`) LIKE '%prandata%';
 UPDATE matrimonial_profiles SET show_in_matrimony = 0 WHERE marital_status = 'MARRIED';
 UPDATE matrimonial_profiles SET photo_url = 'https://allgujaratvankarsamaj.com/uploads/1c78955dd78bc081ef359f17d5da6fc7.jpg', photos = '[\"https://allgujaratvankarsamaj.com/uploads/1c78955dd78bc081ef359f17d5da6fc7.jpg\"]' WHERE id = 'VNK79799' AND (photo_url LIKE '%590c4f23%' OR photo_url IS NULL);
@@ -640,7 +640,7 @@ HEALTH_FAIL=0
 # Hostinger apps are exposed on public URLs. Update this to your actual API domain!
 API_DOMAIN="https://allgujaratvankarsamaj.com/api/v1"
 
-if ! check_health "$API_DOMAIN/admin/health"; then
+if ! check_health "$API_DOMAIN/health"; then
     echo "Γ¥î Backend health check failed!"
     HEALTH_FAIL=1
 fi
