@@ -119,7 +119,7 @@ class MatchNotifier extends StateNotifier<MatchState> {
       final receivedList = receivedRaw.map((m) => MatchItem.fromJson(m, profileKey: 'senderProfile')).toList();
       final sentList = sentRaw.map((m) => MatchItem.fromJson(m, profileKey: 'receiverProfile')).toList();
 
-      final smartMatches = _calculateSmartMatches(mutualList, sentList);
+      final smartMatches = await _calculateSmartMatches(mutualList, sentList);
 
       state = state.copyWith(
         isLoading: false,
@@ -136,13 +136,41 @@ class MatchNotifier extends StateNotifier<MatchState> {
     }
   }
 
-  List<RecommendedMatch> _calculateSmartMatches(
+  Future<List<RecommendedMatch>> _calculateSmartMatches(
     List<MatchItem> mutualList,
     List<MatchItem> sentList,
-  ) {
-    final profileState = _ref.read(profileNotifierProvider);
-    final allProfiles = profileState.profiles;
-    final myProfile = _ref.read(myProfileProvider).valueOrNull;
+  ) async {
+    final profileRepo = _ref.read(profileRepositoryProvider);
+    ProfileModel? myProfile = _ref.read(myProfileProvider).valueOrNull;
+    if (myProfile == null) {
+      try {
+        myProfile = await profileRepo.getMyProfile();
+        if (myProfile.id == 'NEW') {
+          myProfile = null;
+        }
+      } catch (_) {}
+    }
+
+    final isUserMale = myProfile?.isMale ?? false;
+    final isUserFemale = myProfile?.isFemale ?? false;
+    final String? targetGender = isUserMale
+        ? 'FEMALE'
+        : (isUserFemale ? 'MALE' : null);
+
+    // Fetch opposite-gender matrimony-eligible candidates directly from API
+    // (never rely on whatever 15 profiles were last loaded in SearchResultsScreen)
+    List<ProfileModel> allProfiles = [];
+    try {
+      final result = await profileRepo.getProfiles(
+        page: 1,
+        limit: 100,
+        gender: targetGender,
+        showInMatrimony: true,
+      );
+      allProfiles = result.profiles;
+    } catch (_) {
+      allProfiles = _ref.read(profileNotifierProvider).profiles;
+    }
 
     final connectedIds = <String>{
       ...mutualList.map((m) => m.profile?.id ?? '').where((id) => id.isNotEmpty),
@@ -150,11 +178,9 @@ class MatchNotifier extends StateNotifier<MatchState> {
       if (myProfile != null) myProfile.id,
     };
 
-    final isUserMale = myProfile?.isMale ?? false;
-    final isUserFemale = myProfile?.isFemale ?? false;
-
     final candidates = allProfiles.where((p) {
       if (connectedIds.contains(p.id)) return false;
+      if (p.isMarried) return false;
       if (isUserMale) {
         return p.isFemale;
       } else if (isUserFemale) {

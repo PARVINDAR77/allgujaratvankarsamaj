@@ -14,6 +14,7 @@ export declare class SearchQueryDto {
     heightFrom?: string;
     heightTo?: string;
     districtId?: string;
+    district?: string;
     talukaId?: string;
     parganaId?: string;
     pargana?: string;
@@ -26,6 +27,9 @@ export declare class SearchQueryDto {
     diet?: string;
     familyType?: string;
     motherTongue?: string;
+    isAbroad?: any;
+    pwbdCategory?: string;
+    includeAllProfiles?: any;
     verification?: VerificationStatus;
     status?: ProfileStatus;
     search?: string;

@@ -620,13 +620,15 @@ class _WebMatrimonyHeroState extends State<WebMatrimonyHero> {
     return ElevatedButton.icon(
       onPressed: () {
         final genderParam = _selectedGender == 'Groom' ? 'Groom' : 'Bride';
-        final districtParam = _selectedDistrict.contains('All Gujarat')
+        final cleanedDistrict = _selectedDistrict.contains('All Gujarat')
             ? ''
-            : Uri.encodeComponent(_selectedDistrict.split(' ')[0]);
-        final query = districtParam.isNotEmpty
-            ? '/search?lookingFor=$genderParam&district=$districtParam'
-            : '/search?lookingFor=$genderParam';
-        context.push(query);
+            : _selectedDistrict.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
+        final qParams = <String, String>{
+          'lookingFor': genderParam,
+          if (cleanedDistrict.isNotEmpty) 'district': cleanedDistrict,
+        };
+        final uri = Uri(path: '/search', queryParameters: qParams);
+        context.push(uri.toString());
       },
       icon: const Icon(Icons.search_rounded, size: 18),
       label: const Text(

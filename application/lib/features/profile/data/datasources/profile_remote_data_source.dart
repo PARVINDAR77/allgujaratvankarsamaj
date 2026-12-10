@@ -25,7 +25,16 @@ class ProfileRemoteDataSource {
     int? minAge,
     int? maxAge,
     String? districtId,
+    String? district,
+    String? pargana,
+    String? education,
+    String? religion,
+    String? annualIncome,
+    String? motherTongue,
+    bool? isAbroad,
+    String? pwbdCategory,
     String? occupationCategory,
+    bool? showInMatrimony,
   }) async {
     try {
       final queryParams = <String, dynamic>{
@@ -44,8 +53,19 @@ class ProfileRemoteDataSource {
       }
       if (minAge != null) queryParams['ageMin'] = minAge;
       if (maxAge != null) queryParams['ageMax'] = maxAge;
-      if (districtId != null && districtId.isNotEmpty) queryParams['districtId'] = districtId;
+      final effectiveDistrict = (district != null && district.isNotEmpty) ? district : districtId;
+      if (effectiveDistrict != null && effectiveDistrict.isNotEmpty) {
+        queryParams['district'] = effectiveDistrict;
+      }
+      if (pargana != null && pargana.isNotEmpty) queryParams['pargana'] = pargana;
+      if (education != null && education.isNotEmpty) queryParams['education'] = education;
+      if (religion != null && religion.isNotEmpty) queryParams['religion'] = religion;
+      if (annualIncome != null && annualIncome.isNotEmpty) queryParams['annualIncome'] = annualIncome;
+      if (motherTongue != null && motherTongue.isNotEmpty) queryParams['motherTongue'] = motherTongue;
+      if (isAbroad != null) queryParams['isAbroad'] = isAbroad.toString();
+      if (pwbdCategory != null && pwbdCategory.isNotEmpty) queryParams['pwbdCategory'] = pwbdCategory;
       if (occupationCategory != null && occupationCategory.isNotEmpty) queryParams['occupationCategory'] = occupationCategory;
+      if (showInMatrimony != null) queryParams['showInMatrimony'] = showInMatrimony.toString();
 
       final response = await _dio.get('/profiles', queryParameters: queryParams);
       return response.data;

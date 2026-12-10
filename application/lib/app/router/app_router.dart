@@ -307,27 +307,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const SuccessStoriesScreen(),
       ),
       GoRoute(
+        path: '/matrimony',
+        redirect: (context, state) => '/home',
+      ),
+      GoRoute(
         path: '/search-results',
         name: 'search-results',
-        builder: (context, state) {
-          final gender = state.uri.queryParameters['gender'];
-          final marital = state.uri.queryParameters['maritalStatus'] ?? state.uri.queryParameters['status'];
-          final minAge = int.tryParse(state.uri.queryParameters['minAge'] ?? '');
-          final maxAge = int.tryParse(state.uri.queryParameters['maxAge'] ?? '');
-          final district = state.uri.queryParameters['districtId'] ?? state.uri.queryParameters['district'];
-          final occ = state.uri.queryParameters['occupation'] ?? state.uri.queryParameters['occupationCategory'];
-          final search = state.uri.queryParameters['search'] ?? state.uri.queryParameters['q'];
-
-          return SearchResultsScreen(
-            initialGender: gender,
-            initialMaritalStatus: marital,
-            initialMinAge: minAge,
-            initialMaxAge: maxAge,
-            initialDistrict: district,
-            initialOccupation: occ,
-            initialSearch: search,
-          );
-        },
+        builder: (context, state) => _buildSearchResultsFromUri(state.uri),
       ),
       GoRoute(
         path: '/advanced-search',
@@ -429,33 +415,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/search',
                 name: 'search',
-                builder: (context, state) {
-                  final lookingFor = state.uri.queryParameters['lookingFor'];
-                  String? gender;
-                  if (lookingFor != null) {
-                    gender = (lookingFor.toLowerCase() == 'groom' || lookingFor.toLowerCase() == 'boy')
-                        ? 'MALE'
-                        : 'FEMALE';
-                  } else {
-                    gender = state.uri.queryParameters['gender'];
-                  }
-                  final marital = state.uri.queryParameters['maritalStatus'] ?? state.uri.queryParameters['status'];
-                  final minAge = int.tryParse(state.uri.queryParameters['minAge'] ?? '');
-                  final maxAge = int.tryParse(state.uri.queryParameters['maxAge'] ?? '');
-                  final district = state.uri.queryParameters['districtId'] ?? state.uri.queryParameters['district'];
-                  final occ = state.uri.queryParameters['occupation'] ?? state.uri.queryParameters['occupationCategory'];
-                  final search = state.uri.queryParameters['search'] ?? state.uri.queryParameters['q'];
-
-                  return SearchResultsScreen(
-                    initialGender: gender,
-                    initialMaritalStatus: marital,
-                    initialMinAge: minAge,
-                    initialMaxAge: maxAge,
-                    initialDistrict: district,
-                    initialOccupation: occ,
-                    initialSearch: search,
-                  );
-                },
+                builder: (context, state) => _buildSearchResultsFromUri(state.uri),
               ),
             ],
           ),
@@ -504,3 +464,53 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ),
   );
 });
+
+SearchResultsScreen _buildSearchResultsFromUri(Uri uri) {
+  final qp = uri.queryParameters;
+  final lookingFor = qp['lookingFor'];
+  String? gender;
+  if (lookingFor != null && lookingFor.trim().isNotEmpty) {
+    final lf = lookingFor.trim().toLowerCase();
+    if (lf == 'groom' || lf == 'boy' || lf == 'male' || lf.contains('groom') || lf.contains('boy')) {
+      gender = 'MALE';
+    } else if (lf == 'bride' || lf == 'girl' || lf == 'female' || lf.contains('bride') || lf.contains('girl')) {
+      gender = 'FEMALE';
+    }
+  } else {
+    gender = qp['gender'];
+  }
+
+  final marital = qp['maritalStatus'] ?? qp['status'];
+  final minAge = int.tryParse(qp['minAge'] ?? qp['ageMin'] ?? '');
+  final maxAge = int.tryParse(qp['maxAge'] ?? qp['ageMax'] ?? '');
+  final district = qp['district'] ?? qp['districtId'];
+  final pargana = qp['pargana'];
+  final education = qp['education'];
+  final religion = qp['religion'];
+  final annualIncome = qp['annualIncome'];
+  final motherTongue = qp['motherTongue'];
+  final isAbroadRaw = qp['isAbroad']?.trim().toLowerCase();
+  final bool? isAbroad = isAbroadRaw == 'true'
+      ? true
+      : (isAbroadRaw == 'false' ? false : null);
+  final pwbdCategory = qp['pwbdCategory'];
+  final occ = qp['occupationCategory'] ?? qp['occupation'];
+  final search = qp['search'] ?? qp['q'];
+
+  return SearchResultsScreen(
+    initialGender: gender,
+    initialMaritalStatus: marital,
+    initialMinAge: minAge,
+    initialMaxAge: maxAge,
+    initialDistrict: district,
+    initialPargana: pargana,
+    initialEducation: education,
+    initialReligion: religion,
+    initialAnnualIncome: annualIncome,
+    initialMotherTongue: motherTongue,
+    initialIsAbroad: isAbroad,
+    initialPwbdCategory: pwbdCategory,
+    initialOccupation: occ,
+    initialSearch: search,
+  );
+}

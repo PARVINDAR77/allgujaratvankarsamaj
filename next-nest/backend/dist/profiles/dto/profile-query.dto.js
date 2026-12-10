@@ -30,7 +30,7 @@ var ProfileSortField;
 class BaseProfileQueryDto {
     constructor() {
         this.page = 1;
-        this.limit = 10;
+        this.limit = 20;
         this.sortBy = ProfileSortField.CREATED_AT;
         this.sortOrder = SortOrder.DESC;
     }
@@ -48,7 +48,7 @@ __decorate([
     __metadata("design:type", Number)
 ], BaseProfileQueryDto.prototype, "page", void 0);
 __decorate([
-    (0, swagger_1.ApiPropertyOptional)({ description: "Number of items per page", default: 10 }),
+    (0, swagger_1.ApiPropertyOptional)({ description: "Number of items per page", default: 20 }),
     (0, class_validator_1.IsOptional)(),
     (0, class_transformer_1.Type)(() => Number),
     (0, class_validator_1.IsInt)(),
@@ -90,11 +90,17 @@ __decorate([
     __metadata("design:type", Number)
 ], BaseProfileQueryDto.prototype, "ageMax", void 0);
 __decorate([
-    (0, swagger_1.ApiPropertyOptional)({ description: "Filter by district ID" }),
+    (0, swagger_1.ApiPropertyOptional)({ description: "Filter by district ID or district name" }),
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], BaseProfileQueryDto.prototype, "districtId", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: "Filter by district name" }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], BaseProfileQueryDto.prototype, "district", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ description: "Filter by taluka ID" }),
     (0, class_validator_1.IsOptional)(),
@@ -171,6 +177,45 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], BaseProfileQueryDto.prototype, "occupation", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: "Religion filter" }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], BaseProfileQueryDto.prototype, "religion", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: "Annual income filter" }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], BaseProfileQueryDto.prototype, "annualIncome", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: "Mother tongue filter" }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], BaseProfileQueryDto.prototype, "motherTongue", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: "Studying/working abroad filter (true/false)" }),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Object)
+], BaseProfileQueryDto.prototype, "isAbroad", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: "PwBD disability category filter" }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], BaseProfileQueryDto.prototype, "pwbdCategory", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: "Include all community profiles regardless of marital status" }),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Object)
+], BaseProfileQueryDto.prototype, "includeAllProfiles", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: "Filter by showInMatrimony flag" }),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Object)
+], BaseProfileQueryDto.prototype, "showInMatrimony", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ description: "Age from (alias for ageMin)" }),
     (0, class_validator_1.IsOptional)(),

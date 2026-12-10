@@ -8,7 +8,7 @@ export function normalizeGender(val: any): Gender | undefined {
   const s = String(val).trim().toUpperCase();
   if (!s) return undefined;
 
-  // Check Female / Bride / Girl / Kanya / Stri
+  // Check Female / Bride / Girl / Kanya / Stri / Yuvati / Chokari / Dikri
   if (
     s === "FEMALE" ||
     s === "BRIDE" ||
@@ -18,12 +18,16 @@ export function normalizeGender(val: any): Gender | undefined {
     s.includes("BRIDE") ||
     s.includes("GIRL") ||
     s.includes("સ્ત્રી") ||
-    s.includes("કન્યા")
+    s.includes("કન્યા") ||
+    s.includes("યુવતી") ||
+    s.includes("છોકરી") ||
+    s.includes("દીકરી") ||
+    s.includes("મહિલા")
   ) {
     return Gender.FEMALE;
   }
 
-  // Check Male / Groom / Boy / Var / Purush
+  // Check Male / Groom / Boy / Var / Purush / Yuvak / Chokaro / Dikro
   if (
     s === "MALE" ||
     s === "GROOM" ||
@@ -33,7 +37,10 @@ export function normalizeGender(val: any): Gender | undefined {
     s.includes("GROOM") ||
     s.includes("BOY") ||
     s.includes("પુરુષ") ||
-    s.includes("વર")
+    s.includes("વર") ||
+    s.includes("યુવક") ||
+    s.includes("છોકરો") ||
+    s.includes("દીકરો")
   ) {
     return Gender.MALE;
   }

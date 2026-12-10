@@ -19,7 +19,7 @@ const profile_query_dto_1 = require("./profile-query.dto");
 class SearchQueryDto {
     constructor() {
         this.page = 1;
-        this.limit = 10;
+        this.limit = 20;
     }
 }
 exports.SearchQueryDto = SearchQueryDto;
@@ -32,7 +32,7 @@ __decorate([
     __metadata("design:type", Number)
 ], SearchQueryDto.prototype, "page", void 0);
 __decorate([
-    (0, swagger_1.ApiPropertyOptional)({ default: 10 }),
+    (0, swagger_1.ApiPropertyOptional)({ default: 20 }),
     (0, class_validator_1.IsOptional)(),
     (0, class_transformer_1.Type)(() => Number),
     (0, class_validator_1.IsInt)(),
@@ -115,6 +115,12 @@ __decorate([
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
+], SearchQueryDto.prototype, "district", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
 ], SearchQueryDto.prototype, "talukaId", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)(),
@@ -182,6 +188,22 @@ __decorate([
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], SearchQueryDto.prototype, "motherTongue", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Object)
+], SearchQueryDto.prototype, "isAbroad", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], SearchQueryDto.prototype, "pwbdCategory", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    __metadata("design:type", Object)
+], SearchQueryDto.prototype, "includeAllProfiles", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ enum: profile_enums_1.VerificationStatus }),
     (0, class_validator_1.IsOptional)(),

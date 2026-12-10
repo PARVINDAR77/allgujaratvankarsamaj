@@ -51,7 +51,16 @@ class MainNavigationScreen extends ConsumerWidget {
                 minAge: null,
                 maxAge: null,
                 districtId: null,
+                district: null,
+                pargana: null,
+                education: null,
+                religion: null,
+                annualIncome: null,
+                motherTongue: null,
+                isAbroad: null,
+                pwbdCategory: null,
                 occupationCategory: null,
+                isExternalReset: true,
               );
               // Always return to the root /search screen
               navigationShell.goBranch(

@@ -27,7 +27,16 @@ class ProfileRepository {
     int? minAge,
     int? maxAge,
     String? districtId,
+    String? district,
+    String? pargana,
+    String? education,
+    String? religion,
+    String? annualIncome,
+    String? motherTongue,
+    bool? isAbroad,
+    String? pwbdCategory,
     String? occupationCategory,
+    bool? showInMatrimony,
   }) async {
     final data = await _remoteDataSource.getProfiles(
       page: page,
@@ -39,7 +48,16 @@ class ProfileRepository {
       minAge: minAge,
       maxAge: maxAge,
       districtId: districtId,
+      district: district,
+      pargana: pargana,
+      education: education,
+      religion: religion,
+      annualIncome: annualIncome,
+      motherTongue: motherTongue,
+      isAbroad: isAbroad,
+      pwbdCategory: pwbdCategory,
       occupationCategory: occupationCategory,
+      showInMatrimony: showInMatrimony,
     );
 
     final items = (data['items'] as List?) ?? [];

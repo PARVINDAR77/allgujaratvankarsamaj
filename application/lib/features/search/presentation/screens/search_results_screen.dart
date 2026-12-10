@@ -10,6 +10,7 @@ import '../../../../shared/models/profile_model.dart';
 import '../../../home/presentation/widgets/web_home_header.dart';
 import '../../../home/presentation/widgets/web_home_footer.dart';
 import '../../../../shared/widgets/full_screen_image_viewer.dart';
+import '../../../../shared/widgets/community_pagination_bar.dart';
 
 class SearchResultsScreen extends ConsumerStatefulWidget {
   final String? initialGender;
@@ -17,6 +18,13 @@ class SearchResultsScreen extends ConsumerStatefulWidget {
   final int? initialMinAge;
   final int? initialMaxAge;
   final String? initialDistrict;
+  final String? initialPargana;
+  final String? initialEducation;
+  final String? initialReligion;
+  final String? initialAnnualIncome;
+  final String? initialMotherTongue;
+  final bool? initialIsAbroad;
+  final String? initialPwbdCategory;
   final String? initialOccupation;
   final String? initialSearch;
 
@@ -27,6 +35,13 @@ class SearchResultsScreen extends ConsumerStatefulWidget {
     this.initialMinAge,
     this.initialMaxAge,
     this.initialDistrict,
+    this.initialPargana,
+    this.initialEducation,
+    this.initialReligion,
+    this.initialAnnualIncome,
+    this.initialMotherTongue,
+    this.initialIsAbroad,
+    this.initialPwbdCategory,
     this.initialOccupation,
     this.initialSearch,
   });
@@ -42,13 +57,18 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
 
   late String _selectedGender; // 'MALE', 'FEMALE', or 'ALL'
   String _selectedMaritalStatus = 'ALL';
-  RangeValues _ageRange = const RangeValues(18, 55);
+  RangeValues _ageRange = const RangeValues(18, 60);
   String? _selectedDistrict;
+  String? _selectedPargana;
+  String? _selectedEducation;
+  String? _selectedReligion;
+  String? _selectedAnnualIncome;
+  String? _selectedMotherTongue;
+  bool? _selectedIsAbroad;
+  String? _selectedPwbdCategory;
   String? _selectedOccupation;
 
-  @override
-  void initState() {
-    super.initState();
+  void _syncStateFromWidget() {
     final normalized = ProfileModel.normalizeGenderToApi(widget.initialGender);
     if (normalized == 'MALE' || normalized == 'FEMALE') {
       _selectedGender = normalized;
@@ -58,60 +78,75 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
 
     if (widget.initialMaritalStatus != null && widget.initialMaritalStatus!.isNotEmpty) {
       final normMarital = ProfileModel.normalizeMaritalStatusToApi(widget.initialMaritalStatus);
-      if (normMarital.isNotEmpty) {
-        _selectedMaritalStatus = normMarital;
-      }
+      _selectedMaritalStatus = normMarital.isNotEmpty ? normMarital : 'ALL';
+    } else {
+      _selectedMaritalStatus = 'ALL';
     }
 
-    if (widget.initialSearch != null && widget.initialSearch!.trim().isNotEmpty) {
-      _searchController.text = widget.initialSearch!.trim();
-    }
+    _searchController.text = (widget.initialSearch ?? '').trim();
 
-    final double startAge = (widget.initialMinAge != null && widget.initialMinAge! >= 18 && widget.initialMinAge! <= 70)
+    final double startAge = (widget.initialMinAge != null && widget.initialMinAge! >= 18 && widget.initialMinAge! <= 60)
         ? widget.initialMinAge!.toDouble()
         : 18.0;
-    final double endAge = (widget.initialMaxAge != null && widget.initialMaxAge! >= startAge && widget.initialMaxAge! <= 70)
+    final double endAge = (widget.initialMaxAge != null && widget.initialMaxAge! >= startAge && widget.initialMaxAge! <= 60)
         ? widget.initialMaxAge!.toDouble()
-        : 55.0;
+        : 60.0;
     _ageRange = RangeValues(startAge, endAge);
-    _selectedDistrict = widget.initialDistrict;
-    _selectedOccupation = widget.initialOccupation;
+    _selectedDistrict = _cleanOptional(widget.initialDistrict);
+    _selectedPargana = _cleanOptional(widget.initialPargana);
+    _selectedEducation = _cleanOptional(widget.initialEducation);
+    _selectedReligion = _cleanOptional(widget.initialReligion);
+    _selectedAnnualIncome = _cleanOptional(widget.initialAnnualIncome);
+    _selectedMotherTongue = _cleanOptional(widget.initialMotherTongue);
+    _selectedIsAbroad = widget.initialIsAbroad;
+    _selectedPwbdCategory = _cleanOptional(widget.initialPwbdCategory);
+    _selectedOccupation = _cleanOptional(widget.initialOccupation);
+  }
 
-    _scrollController.addListener(() {
-      if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 200) {
-        ref.read(profileNotifierProvider.notifier).fetchNextPage();
-      }
-    });
+  String? _cleanOptional(String? v) {
+    if (v == null) return null;
+    final trimmed = v.trim();
+    if (trimmed.isEmpty || trimmed.toLowerCase() == 'any' || trimmed.toLowerCase() == 'all') {
+      return null;
+    }
+    return trimmed;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncStateFromWidget();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final activeGender = _selectedGender == 'ALL' ? '' : _selectedGender;
-      final status = _selectedMaritalStatus == 'ALL' ? null : _selectedMaritalStatus;
-      final minAge = _ageRange.start.round();
-      final maxAge = _ageRange.end.round();
-      final keyword = _searchController.text.trim();
-
-      ref.read(profileNotifierProvider.notifier).updateFilters(
-        search: keyword.isNotEmpty ? keyword : (widget.initialSearch?.isNotEmpty == true ? widget.initialSearch : null),
-        gender: activeGender,
-        maritalStatus: status,
-        status: status,
-        minAge: minAge > 18 ? minAge : widget.initialMinAge,
-        maxAge: maxAge < 55 ? maxAge : widget.initialMaxAge,
-        districtId: _selectedDistrict,
-        occupationCategory: _selectedOccupation,
-      );
+      if (!mounted) return;
+      _applyActiveFilters();
     });
   }
 
   @override
   void didUpdateWidget(covariant SearchResultsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialGender != widget.initialGender) {
-      final normalized = ProfileModel.normalizeGenderToApi(widget.initialGender);
-      final newGender = (normalized == 'MALE' || normalized == 'FEMALE') ? normalized : 'ALL';
-      if (_selectedGender != newGender) {
-        _onGenderTabChanged(newGender);
-      }
+    final hasRouteParamChanged =
+        oldWidget.initialGender != widget.initialGender ||
+        oldWidget.initialMaritalStatus != widget.initialMaritalStatus ||
+        oldWidget.initialMinAge != widget.initialMinAge ||
+        oldWidget.initialMaxAge != widget.initialMaxAge ||
+        oldWidget.initialDistrict != widget.initialDistrict ||
+        oldWidget.initialPargana != widget.initialPargana ||
+        oldWidget.initialEducation != widget.initialEducation ||
+        oldWidget.initialReligion != widget.initialReligion ||
+        oldWidget.initialAnnualIncome != widget.initialAnnualIncome ||
+        oldWidget.initialMotherTongue != widget.initialMotherTongue ||
+        oldWidget.initialIsAbroad != widget.initialIsAbroad ||
+        oldWidget.initialPwbdCategory != widget.initialPwbdCategory ||
+        oldWidget.initialOccupation != widget.initialOccupation ||
+        oldWidget.initialSearch != widget.initialSearch;
+
+    if (hasRouteParamChanged) {
+      setState(() {
+        _syncStateFromWidget();
+      });
+      _applyActiveFilters();
     }
   }
 
@@ -130,6 +165,21 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
     });
   }
 
+  void _scrollToTop() {
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  void _onPageChanged(int targetPage) {
+    ref.read(profileNotifierProvider.notifier).goToPage(targetPage);
+    _scrollToTop();
+  }
+
   void _applyActiveFilters() {
     final keyword = _searchController.text.trim();
     final apiGender = _selectedGender == 'ALL' ? '' : _selectedGender;
@@ -142,9 +192,16 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
       gender: apiGender,
       maritalStatus: status,
       status: status,
-      minAge: minAge > 18 ? minAge : widget.initialMinAge,
-      maxAge: maxAge < 55 ? maxAge : widget.initialMaxAge,
-      districtId: _selectedDistrict,
+      minAge: minAge > 18 ? minAge : null,
+      maxAge: maxAge < 60 ? maxAge : null,
+      district: _selectedDistrict,
+      pargana: _selectedPargana,
+      education: _selectedEducation,
+      religion: _selectedReligion,
+      annualIncome: _selectedAnnualIncome,
+      motherTongue: _selectedMotherTongue,
+      isAbroad: _selectedIsAbroad,
+      pwbdCategory: _selectedPwbdCategory,
       occupationCategory: _selectedOccupation,
     );
   }
@@ -159,19 +216,23 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(profileNotifierProvider, (previous, next) {
-      if (widget.initialGender == null) {
-        final currentGenderInProvider = ref.read(profileNotifierProvider.notifier).currentGender;
-        if (currentGenderInProvider == null || currentGenderInProvider.isEmpty) {
-          if (_selectedGender != 'ALL' || _selectedMaritalStatus != 'ALL' || _searchController.text.isNotEmpty) {
-            setState(() {
-              _selectedGender = 'ALL';
-              _selectedMaritalStatus = 'ALL';
-              _ageRange = const RangeValues(18, 55);
-              _searchController.clear();
-            });
-          }
-        }
+    ref.listen<ProfileState>(profileNotifierProvider, (previous, next) {
+      if (previous != null && previous.filterRevision != next.filterRevision) {
+        setState(() {
+          _selectedGender = 'ALL';
+          _selectedMaritalStatus = 'ALL';
+          _ageRange = const RangeValues(18, 60);
+          _selectedDistrict = null;
+          _selectedPargana = null;
+          _selectedEducation = null;
+          _selectedReligion = null;
+          _selectedAnnualIncome = null;
+          _selectedMotherTongue = null;
+          _selectedIsAbroad = null;
+          _selectedPwbdCategory = null;
+          _selectedOccupation = null;
+          _searchController.clear();
+        });
       }
     });
 
@@ -196,7 +257,10 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
     }).toList();
 
     final q = _searchController.text.trim().toLowerCase();
-    final filteredProfiles = (q.isEmpty)
+    final serverSearch = (profileState.activeSearch ?? '').trim().toLowerCase();
+    final isTypingLocalFilter = q.isNotEmpty && q != serverSearch;
+
+    final filteredProfiles = !isTypingLocalFilter
         ? profiles
         : profiles.where((p) {
             final tokens = q.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
@@ -224,16 +288,25 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                 desig.contains(token));
           }).toList();
 
+    final totalCount = (!isTypingLocalFilter && profileState.meta != null)
+        ? profileState.meta!.total
+        : filteredProfiles.length;
+
     if (kIsWeb) {
-      return _buildWebScaffold(context, profileState, filteredProfiles);
+      return _buildWebScaffold(context, profileState, filteredProfiles, totalCount);
     }
-    return _buildMobileScaffold(context, profileState, filteredProfiles);
+    return _buildMobileScaffold(context, profileState, filteredProfiles, totalCount);
   }
 
   // ==========================================
   // WEB DEDICATED SEARCH & DISCOVERY INTERFACE
   // ==========================================
-  Widget _buildWebScaffold(BuildContext context, ProfileState profileState, List<ProfileModel> profiles) {
+  Widget _buildWebScaffold(
+    BuildContext context,
+    ProfileState profileState,
+    List<ProfileModel> profiles,
+    int totalCount,
+  ) {
     final width = MediaQuery.of(context).size.width;
     final isDesktop = width >= 990;
 
@@ -246,7 +319,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
         child: Column(
           children: [
             // 1. Breadcrumbs & Search Hero Banner
-            _buildWebHeroBanner(context, profiles.length, profileState.isLoading),
+            _buildWebHeroBanner(context, totalCount, profileState.isLoading),
 
             // 2. Main Search Body (Sidebar + Candidates Grid)
             Center(
@@ -258,8 +331,8 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                     vertical: 28,
                   ),
                   child: isDesktop
-                      ? _buildWebDesktopLayout(context, profileState, profiles)
-                      : _buildWebMobileTabletLayout(context, profileState, profiles),
+                      ? _buildWebDesktopLayout(context, profileState, profiles, totalCount)
+                      : _buildWebMobileTabletLayout(context, profileState, profiles, totalCount),
                 ),
               ),
             ),
@@ -629,7 +702,12 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
   }
 
   // --- DESKTOP TWO-COLUMN LAYOUT (SIDEBAR + GRID) ---
-  Widget _buildWebDesktopLayout(BuildContext context, ProfileState profileState, List<ProfileModel> profiles) {
+  Widget _buildWebDesktopLayout(
+    BuildContext context,
+    ProfileState profileState,
+    List<ProfileModel> profiles,
+    int totalCount,
+  ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -646,10 +724,12 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildWebActiveFiltersBar(context, profiles.length),
+              _buildWebActiveFiltersBar(context, totalCount),
               const SizedBox(height: 18),
               if (profileState.isLoading && profiles.isEmpty)
                 _buildWebLoadingGrid()
+              else if (profileState.error != null && profiles.isEmpty)
+                _buildWebErrorState(context, profileState.error!.message)
               else if (profiles.isEmpty)
                 _buildWebEmptyState(context)
               else
@@ -662,7 +742,12 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
   }
 
   // --- TABLET & MOBILE WEB LAYOUT ---
-  Widget _buildWebMobileTabletLayout(BuildContext context, ProfileState profileState, List<ProfileModel> profiles) {
+  Widget _buildWebMobileTabletLayout(
+    BuildContext context,
+    ProfileState profileState,
+    List<ProfileModel> profiles,
+    int totalCount,
+  ) {
     return Column(
       children: [
         Row(
@@ -689,15 +774,19 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                 border: Border.all(color: const Color(0xFFD6A34A).withValues(alpha: 0.5)),
               ),
               child: Text(
-                '${profiles.length} પ્રોફાઇલ',
+                '$totalCount પ્રોફાઇલ',
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF101B36)),
               ),
             ),
           ],
         ),
+        const SizedBox(height: 12),
+        _buildWebActiveFiltersBar(context, totalCount),
         const SizedBox(height: 16),
         if (profileState.isLoading && profiles.isEmpty)
           _buildWebLoadingGrid()
+        else if (profileState.error != null && profiles.isEmpty)
+          _buildWebErrorState(context, profileState.error!.message)
         else if (profiles.isEmpty)
           _buildWebEmptyState(context)
         else
@@ -796,8 +885,8 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
           RangeSlider(
             values: _ageRange,
             min: 18,
-            max: 55,
-            divisions: 37,
+            max: 60,
+            divisions: 42,
             activeColor: const Color(0xFFA4143D),
             inactiveColor: const Color(0xFFE2E8F0),
             onChanged: (values) {
@@ -814,7 +903,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
               _buildQuickAgeChip('18-25', 18, 25),
               _buildQuickAgeChip('26-30', 26, 30),
               _buildQuickAgeChip('31-35', 31, 35),
-              _buildQuickAgeChip('36+', 36, 55),
+              _buildQuickAgeChip('36+', 36, 60),
             ],
           ),
 
@@ -1000,8 +1089,29 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
     final hasSearch = _searchController.text.trim().isNotEmpty;
     final hasGender = _selectedGender != 'ALL';
     final hasMarital = _selectedMaritalStatus != 'ALL';
-    final hasAge = _ageRange.start > 18 || _ageRange.end < 55;
-    final hasFilters = hasSearch || hasGender || hasMarital || hasAge;
+    final hasAge = _ageRange.start > 18 || _ageRange.end < 60;
+    final hasDistrict = _selectedDistrict != null;
+    final hasPargana = _selectedPargana != null;
+    final hasEducation = _selectedEducation != null;
+    final hasOccupation = _selectedOccupation != null;
+    final hasReligion = _selectedReligion != null;
+    final hasIncome = _selectedAnnualIncome != null;
+    final hasMotherTongue = _selectedMotherTongue != null;
+    final hasAbroad = _selectedIsAbroad != null;
+    final hasPwbd = _selectedPwbdCategory != null;
+    final hasFilters = hasSearch ||
+        hasGender ||
+        hasMarital ||
+        hasAge ||
+        hasDistrict ||
+        hasPargana ||
+        hasEducation ||
+        hasOccupation ||
+        hasReligion ||
+        hasIncome ||
+        hasMotherTongue ||
+        hasAbroad ||
+        hasPwbd;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1013,7 +1123,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
       child: Row(
         children: [
           Text(
-            'દર્શાવેલ ઉમેદવારો: $count',
+            'કુલ ઉમેદવારો: $count',
             style: const TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.bold,
@@ -1046,7 +1156,79 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                       _buildActiveFilterTag(
                         '${_ageRange.start.round()}-${_ageRange.end.round()} વર્ષ',
                         () {
-                          setState(() => _ageRange = const RangeValues(18, 55));
+                          setState(() => _ageRange = const RangeValues(18, 60));
+                          _applyActiveFilters();
+                        },
+                      ),
+                    if (hasDistrict)
+                      _buildActiveFilterTag(
+                        'જિલ્લો: $_selectedDistrict',
+                        () {
+                          setState(() => _selectedDistrict = null);
+                          _applyActiveFilters();
+                        },
+                      ),
+                    if (hasPargana)
+                      _buildActiveFilterTag(
+                        'પરગણા: $_selectedPargana',
+                        () {
+                          setState(() => _selectedPargana = null);
+                          _applyActiveFilters();
+                        },
+                      ),
+                    if (hasEducation)
+                      _buildActiveFilterTag(
+                        'શિક્ષણ: $_selectedEducation',
+                        () {
+                          setState(() => _selectedEducation = null);
+                          _applyActiveFilters();
+                        },
+                      ),
+                    if (hasOccupation)
+                      _buildActiveFilterTag(
+                        'વ્યવસાય: $_selectedOccupation',
+                        () {
+                          setState(() => _selectedOccupation = null);
+                          _applyActiveFilters();
+                        },
+                      ),
+                    if (hasReligion)
+                      _buildActiveFilterTag(
+                        'ધર્મ: $_selectedReligion',
+                        () {
+                          setState(() => _selectedReligion = null);
+                          _applyActiveFilters();
+                        },
+                      ),
+                    if (hasIncome)
+                      _buildActiveFilterTag(
+                        'આવક: $_selectedAnnualIncome',
+                        () {
+                          setState(() => _selectedAnnualIncome = null);
+                          _applyActiveFilters();
+                        },
+                      ),
+                    if (hasMotherTongue)
+                      _buildActiveFilterTag(
+                        'ભાષા: $_selectedMotherTongue',
+                        () {
+                          setState(() => _selectedMotherTongue = null);
+                          _applyActiveFilters();
+                        },
+                      ),
+                    if (hasAbroad)
+                      _buildActiveFilterTag(
+                        _selectedIsAbroad! ? 'વિદેશ: હા (Abroad)' : 'વિદેશ: ના (India)',
+                        () {
+                          setState(() => _selectedIsAbroad = null);
+                          _applyActiveFilters();
+                        },
+                      ),
+                    if (hasPwbd)
+                      _buildActiveFilterTag(
+                        'PwBD: $_selectedPwbdCategory',
+                        () {
+                          setState(() => _selectedPwbdCategory = null);
                           _applyActiveFilters();
                         },
                       ),
@@ -1130,12 +1312,22 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
               ),
               const SizedBox(height: 18),
             ],
-            if (profileState.isLoadingNextPage)
-              const Center(
-                child: Padding(
-                  padding: EdgeInsets.all(24.0),
-                  child: CircularProgressIndicator(color: Color(0xFFA4143D)),
+            if (profileState.isLoading && profiles.isNotEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: LinearProgressIndicator(
+                  color: Color(0xFFA4143D),
+                  backgroundColor: Color(0xFFF3E8D3),
                 ),
+              ),
+            if (profileState.meta != null && profileState.meta!.totalPages > 1)
+              CommunityPaginationBar(
+                currentPage: profileState.meta!.page,
+                totalPages: profileState.meta!.totalPages,
+                totalItems: profileState.meta!.total,
+                pageSize: profileState.meta!.limit,
+                isLoading: profileState.isLoading,
+                onPageChanged: _onPageChanged,
               ),
           ],
         );
@@ -1579,20 +1771,214 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
     );
   }
 
+  Widget _buildWebErrorState(BuildContext context, String errorMessage) {
+    return Container(
+      padding: const EdgeInsets.all(40),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFFECDD3), width: 1.5),
+      ),
+      child: Center(
+        child: Column(
+          children: [
+            const Icon(Icons.cloud_off_rounded, size: 48, color: Color(0xFFA4143D)),
+            const SizedBox(height: 14),
+            const Text(
+              'પ્રોફાઇલ્સ લોડ કરવામાં સમસ્યા આવી (Failed to Load Profiles)',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Color(0xFF101B36)),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              errorMessage,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 13, color: Color(0xFF64748B), height: 1.4),
+            ),
+            const SizedBox(height: 18),
+            ElevatedButton.icon(
+              onPressed: () => ref.read(profileNotifierProvider.notifier).fetchCurrentPage(),
+              icon: const Icon(Icons.refresh_rounded, size: 16),
+              label: const Text('ફરી પ્રયાસ કરો (Retry)', style: TextStyle(fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFA4143D),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _resetAllFilters() {
     setState(() {
       _selectedGender = 'ALL';
       _selectedMaritalStatus = 'ALL';
-      _ageRange = const RangeValues(18, 55);
+      _ageRange = const RangeValues(18, 60);
+      _selectedDistrict = null;
+      _selectedPargana = null;
+      _selectedEducation = null;
+      _selectedReligion = null;
+      _selectedAnnualIncome = null;
+      _selectedMotherTongue = null;
+      _selectedIsAbroad = null;
+      _selectedPwbdCategory = null;
+      _selectedOccupation = null;
       _searchController.clear();
     });
     _applyActiveFilters();
   }
 
+  bool get _hasExtraAdvancedFilters =>
+      _selectedDistrict != null ||
+      _selectedPargana != null ||
+      _selectedEducation != null ||
+      _selectedOccupation != null ||
+      _selectedReligion != null ||
+      _selectedAnnualIncome != null ||
+      _selectedMotherTongue != null ||
+      _selectedIsAbroad != null ||
+      _selectedPwbdCategory != null ||
+      _selectedMaritalStatus != 'ALL' ||
+      _ageRange.start > 18 ||
+      _ageRange.end < 60;
+
+  Widget _buildMobileActiveFilterStrip() {
+    if (!_hasExtraAdvancedFilters) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+      height: 32,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          if (_selectedDistrict != null)
+            _buildActiveFilterTag('જિલ્લો: $_selectedDistrict', () {
+              setState(() => _selectedDistrict = null);
+              _applyActiveFilters();
+            }),
+          if (_selectedPargana != null)
+            _buildActiveFilterTag('પરગણા: $_selectedPargana', () {
+              setState(() => _selectedPargana = null);
+              _applyActiveFilters();
+            }),
+          if (_selectedEducation != null)
+            _buildActiveFilterTag('શિક્ષણ: $_selectedEducation', () {
+              setState(() => _selectedEducation = null);
+              _applyActiveFilters();
+            }),
+          if (_selectedOccupation != null)
+            _buildActiveFilterTag('વ્યવસાય: $_selectedOccupation', () {
+              setState(() => _selectedOccupation = null);
+              _applyActiveFilters();
+            }),
+          if (_selectedReligion != null)
+            _buildActiveFilterTag('ધર્મ: $_selectedReligion', () {
+              setState(() => _selectedReligion = null);
+              _applyActiveFilters();
+            }),
+          if (_selectedAnnualIncome != null)
+            _buildActiveFilterTag('આવક: $_selectedAnnualIncome', () {
+              setState(() => _selectedAnnualIncome = null);
+              _applyActiveFilters();
+            }),
+          if (_selectedMotherTongue != null)
+            _buildActiveFilterTag('ભાષા: $_selectedMotherTongue', () {
+              setState(() => _selectedMotherTongue = null);
+              _applyActiveFilters();
+            }),
+          if (_selectedIsAbroad != null)
+            _buildActiveFilterTag(_selectedIsAbroad! ? 'વિદેશ: હા' : 'વિદેશ: ના', () {
+              setState(() => _selectedIsAbroad = null);
+              _applyActiveFilters();
+            }),
+          if (_selectedPwbdCategory != null)
+            _buildActiveFilterTag('PwBD: $_selectedPwbdCategory', () {
+              setState(() => _selectedPwbdCategory = null);
+              _applyActiveFilters();
+            }),
+          if (_selectedMaritalStatus != 'ALL')
+            _buildActiveFilterTag(_selectedMaritalStatus, () {
+              setState(() => _selectedMaritalStatus = 'ALL');
+              _applyActiveFilters();
+            }),
+          if (_ageRange.start > 18 || _ageRange.end < 60)
+            _buildActiveFilterTag('${_ageRange.start.round()}-${_ageRange.end.round()} વર્ષ', () {
+              setState(() => _ageRange = const RangeValues(18, 60));
+              _applyActiveFilters();
+            }),
+          InkWell(
+            onTap: _resetAllFilters,
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFD700).withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFFFD700)),
+              ),
+              child: const Center(
+                child: Text(
+                  'રીસેટ (Reset)',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFFFD700)),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileErrorState(BuildContext context, String errorMessage) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.cloud_off_rounded, size: 52, color: Color(0xFFFFD700)),
+            const SizedBox(height: 16),
+            const Text(
+              'પ્રોફાઇલ્સ લોડ કરવામાં સમસ્યા આવી',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFFFFD700)),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              errorMessage,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12.5, color: Colors.white70, height: 1.4),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
+              onPressed: () => ref.read(profileNotifierProvider.notifier).fetchCurrentPage(),
+              icon: const Icon(Icons.refresh_rounded, size: 16, color: Colors.white),
+              label: const Text('ફરી પ્રયાસ કરો (Retry)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF006D77),
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // ==========================================
   // NATIVE MOBILE LAYOUT (100% PRESERVED)
   // ==========================================
-  Widget _buildMobileScaffold(BuildContext context, ProfileState profileState, List<ProfileModel> profiles) {
+  Widget _buildMobileScaffold(
+    BuildContext context,
+    ProfileState profileState,
+    List<ProfileModel> profiles,
+    int totalCount,
+  ) {
+    final hasPagination = profileState.meta != null && profileState.meta!.totalPages > 1;
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
@@ -1630,13 +2016,16 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                       _buildGenderSegmentedTabs(),
 
                       // 5. Dynamic Summary Counter Strip with Peacock Feather Accent
-                      _buildSummaryBadge(profiles.length, profileState.isLoading),
+                      _buildSummaryBadge(totalCount, profileState.isLoading),
+
+                      // 5b. Compact active advanced filter chips (only shown when extra filters active)
+                      _buildMobileActiveFilterStrip(),
                     ],
                   ),
                 ),
               ),
 
-              // 6. Content List or Empty State (Responsive Single-Column on Mobile, 2-Column on Tablet/Desktop)
+              // 6. Content List or Empty/Error State (Responsive Single-Column on Mobile, 2-Column on Tablet/Desktop)
               Expanded(
                 child: profileState.isLoading && profiles.isEmpty
                     ? const Center(
@@ -1652,82 +2041,88 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                           ],
                         ),
                       )
-                    : profiles.isEmpty
-                        ? _buildEmptyState(context)
-                        : LayoutBuilder(
-                            builder: (context, constraints) {
-                              final isWide = constraints.maxWidth >= 720;
+                    : profileState.error != null && profiles.isEmpty
+                        ? _buildMobileErrorState(context, profileState.error!.message)
+                        : profiles.isEmpty
+                            ? _buildEmptyState(context)
+                            : LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final isWide = constraints.maxWidth >= 720;
 
-                              if (!isWide) {
-                                // Mobile view (< 720px): exact single-column list
-                                return ListView.builder(
-                                  controller: _scrollController,
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                  itemCount: profiles.length + (profileState.isLoadingNextPage ? 1 : 0),
-                                  itemBuilder: (context, index) {
-                                    if (index == profiles.length) {
-                                      return const Center(
-                                        child: Padding(
-                                          padding: EdgeInsets.all(16.0),
-                                          child: CircularProgressIndicator(color: Color(0xFFFFD700)),
-                                        ),
-                                      );
-                                    }
+                                  if (!isWide) {
+                                    // Mobile view (< 720px): exact single-column list + pagination bar
+                                    return ListView.builder(
+                                      controller: _scrollController,
+                                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                      itemCount: profiles.length + (hasPagination ? 1 : 0),
+                                      itemBuilder: (context, index) {
+                                        if (index == profiles.length && hasPagination) {
+                                          return CommunityPaginationBar(
+                                            currentPage: profileState.meta!.page,
+                                            totalPages: profileState.meta!.totalPages,
+                                            totalItems: profileState.meta!.total,
+                                            pageSize: profileState.meta!.limit,
+                                            isLoading: profileState.isLoading,
+                                            onPageChanged: _onPageChanged,
+                                          );
+                                        }
 
-                                    final profile = profiles[index];
-                                    return _buildProfileCard(context, profile, index);
-                                  },
-                                );
-                              }
+                                        final profile = profiles[index];
+                                        return _buildProfileCard(context, profile, index);
+                                      },
+                                    );
+                                  }
 
-                              // Tablet / Desktop view (>= 720px): centered 2-column layout with natural card heights
-                              final rowCount = (profiles.length + 1) ~/ 2;
-                              final totalRows = rowCount + (profileState.isLoadingNextPage ? 1 : 0);
+                                  // Tablet / Desktop view (>= 720px): centered 2-column layout + pagination bar
+                                  final rowCount = (profiles.length + 1) ~/ 2;
+                                  final totalRows = rowCount + (hasPagination ? 1 : 0);
 
-                              return Align(
-                                alignment: Alignment.topCenter,
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(maxWidth: 1080),
-                                  child: ListView.builder(
-                                    controller: _scrollController,
-                                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                                    itemCount: totalRows,
-                                    itemBuilder: (context, rowIndex) {
-                                      if (rowIndex == rowCount) {
-                                        return const Center(
-                                          child: Padding(
-                                            padding: EdgeInsets.all(16.0),
-                                            child: CircularProgressIndicator(color: Color(0xFFFFD700)),
-                                          ),
-                                        );
-                                      }
+                                  return Align(
+                                    alignment: Alignment.topCenter,
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(maxWidth: 1080),
+                                      child: ListView.builder(
+                                        controller: _scrollController,
+                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                                        itemCount: totalRows,
+                                        itemBuilder: (context, rowIndex) {
+                                          if (rowIndex == rowCount && hasPagination) {
+                                            return CommunityPaginationBar(
+                                              currentPage: profileState.meta!.page,
+                                              totalPages: profileState.meta!.totalPages,
+                                              totalItems: profileState.meta!.total,
+                                              pageSize: profileState.meta!.limit,
+                                              isLoading: profileState.isLoading,
+                                              onPageChanged: _onPageChanged,
+                                            );
+                                          }
 
-                                      final leftIndex = rowIndex * 2;
-                                      final rightIndex = leftIndex + 1;
+                                          final leftIndex = rowIndex * 2;
+                                          final rightIndex = leftIndex + 1;
 
-                                      final leftProfile = profiles[leftIndex];
-                                      final rightProfile = rightIndex < profiles.length ? profiles[rightIndex] : null;
+                                          final leftProfile = profiles[leftIndex];
+                                          final rightProfile = rightIndex < profiles.length ? profiles[rightIndex] : null;
 
-                                      return Row(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Expanded(
-                                            child: _buildProfileCard(context, leftProfile, leftIndex),
-                                          ),
-                                          const SizedBox(width: 14),
-                                          Expanded(
-                                            child: rightProfile != null
-                                                ? _buildProfileCard(context, rightProfile, rightIndex)
-                                                : const SizedBox.shrink(),
-                                          ),
-                                        ],
-                                      );
-                                    },
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
+                                          return Row(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Expanded(
+                                                child: _buildProfileCard(context, leftProfile, leftIndex),
+                                              ),
+                                              const SizedBox(width: 14),
+                                              Expanded(
+                                                child: rightProfile != null
+                                                    ? _buildProfileCard(context, rightProfile, rightIndex)
+                                                    : const SizedBox.shrink(),
+                                              ),
+                                            ],
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
               ),
             ],
           ),
@@ -2853,7 +3248,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                             setSheetState(() {
                               tempGender = 'ALL';
                               tempMaritalStatus = 'ALL';
-                              tempAgeRange = const RangeValues(18, 55);
+                              tempAgeRange = const RangeValues(18, 60);
                             });
                           },
                           child: const Text('રીસેટ (Reset)', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),

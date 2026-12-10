@@ -7,7 +7,6 @@ import '../../../../core/network/api_client.dart';
 import '../../../../features/advertisements/providers/advertisements_provider.dart';
 import '../providers/views_provider.dart';
 import '../widgets/community_navigation_menu.dart';
-import '../../../profile/providers/profile_provider.dart';
 import 'web_matrimony_home_screen.dart';
 
 final homeButtonsProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
@@ -229,7 +228,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                     child: InkWell(
                       borderRadius: BorderRadius.circular(20),
                       onTap: () {
-                        ref.read(profileNotifierProvider.notifier).updateFilters(gender: 'MALE');
                         context.push('/search-results?gender=MALE');
                       },
                     ),
@@ -246,7 +244,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObse
                     child: InkWell(
                       borderRadius: BorderRadius.circular(20),
                       onTap: () {
-                        ref.read(profileNotifierProvider.notifier).updateFilters(gender: 'FEMALE');
                         context.push('/search-results?gender=FEMALE');
                       },
                     ),

@@ -18,13 +18,26 @@ class PaginationMeta {
   });
 
   factory PaginationMeta.fromJson(Map<String, dynamic> json) {
+    final page = (json['page'] as num?)?.toInt() ?? 1;
+    final limit = (json['limit'] as num?)?.toInt() ?? 20;
+    final total = (json['total'] as num?)?.toInt() ?? 0;
+    final computedTotalPages =
+        total == 0 ? 0 : (total / (limit > 0 ? limit : 20)).ceil();
+    final totalPages = (json['totalPages'] as num?)?.toInt() ?? computedTotalPages;
+    final hasNextPage = json['hasNextPage'] is bool
+        ? json['hasNextPage'] as bool
+        : page < totalPages;
+    final hasPreviousPage = json['hasPreviousPage'] is bool
+        ? json['hasPreviousPage'] as bool
+        : page > 1;
+
     return PaginationMeta(
-      page: json['page'] as int? ?? 1,
-      limit: json['limit'] as int? ?? 20,
-      total: json['total'] as int? ?? 0,
-      totalPages: json['totalPages'] as int? ?? 1,
-      hasNextPage: json['hasNextPage'] as bool? ?? false,
-      hasPreviousPage: json['hasPreviousPage'] as bool? ?? false,
+      page: page,
+      limit: limit,
+      total: total,
+      totalPages: totalPages,
+      hasNextPage: hasNextPage,
+      hasPreviousPage: hasPreviousPage,
     );
   }
 

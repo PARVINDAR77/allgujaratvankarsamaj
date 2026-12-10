@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../profile/providers/profile_provider.dart';
 
 class WebMatrimonyActions extends ConsumerStatefulWidget {
   const WebMatrimonyActions({super.key});
@@ -126,7 +125,6 @@ class _WebMatrimonyActionsState extends ConsumerState<WebMatrimonyActions> {
                       accentColor: const Color(0xFF2563EB),
                       ctaText: 'છોકરો શોધો • Find Boy',
                       onTap: () {
-                        ref.read(profileNotifierProvider.notifier).updateFilters(gender: 'MALE');
                         context.push('/search-results?gender=MALE');
                       },
                     ),
@@ -142,7 +140,6 @@ class _WebMatrimonyActionsState extends ConsumerState<WebMatrimonyActions> {
                       accentColor: const Color(0xFFA4143D),
                       ctaText: 'છોકરી શોધો • Find Girl',
                       onTap: () {
-                        ref.read(profileNotifierProvider.notifier).updateFilters(gender: 'FEMALE');
                         context.push('/search-results?gender=FEMALE');
                       },
                     ),

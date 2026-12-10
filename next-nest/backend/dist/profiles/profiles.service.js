@@ -208,7 +208,14 @@ let ProfilesService = ProfilesService_1 = class ProfilesService {
         }
     }
     async createProfile(userId, dto) {
-        const gender = (0, normalize_profile_helper_1.normalizeGender)(dto.gender) || dto.gender || client_1.Gender.MALE;
+        let gender = (0, normalize_profile_helper_1.normalizeGender)(dto.gender) || dto.gender;
+        if (!gender) {
+            const existingUser = await this.prisma.user?.findUnique?.({
+                where: { id: userId },
+                select: { gender: true },
+            });
+            gender = existingUser?.gender || client_1.Gender.MALE;
+        }
         const maritalStatus = (0, normalize_profile_helper_1.normalizeMaritalStatus)(dto.maritalStatus) || dto.maritalStatus || client_1.MaritalStatus.NEVER_MARRIED;
         const dob = dto.dateOfBirth
             ? new Date(dto.dateOfBirth)
@@ -1496,8 +1503,12 @@ let ProfilesService = ProfilesService_1 = class ProfilesService {
         }
     }
     async getProfiles(query, viewerUser) {
-        const page = Number(query.page) || 1;
-        const limit = Number(query.limit) || 10;
+        const rawPage = Number(query.page);
+        const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
+        const rawLimit = Number(query.limit);
+        const limit = Number.isFinite(rawLimit) && rawLimit >= 1
+            ? Math.min(Math.floor(rawLimit), 500)
+            : 20;
         const skip = (page - 1) * limit;
         const where = {};
         const isViewerAdmin = viewerUser &&
@@ -1568,12 +1579,20 @@ let ProfilesService = ProfilesService_1 = class ProfilesService {
         }
         const isExplicitMarried = normalizedMaritalStatus === client_1.MaritalStatus.MARRIED ||
             normalizedMaritalStatus === "MARRIED";
+        const explicitShowInMatrimony = query.showInMatrimony === true ||
+            query.showInMatrimony === "true" ||
+            query.showInMatrimony === 1 ||
+            query.showInMatrimony === "1";
+        const isIncludeAllProfiles = query.includeAllProfiles === true ||
+            query.includeAllProfiles === "true" ||
+            query.includeAllProfiles === 1 ||
+            query.includeAllProfiles === "1";
         const isOccupationQuery = Boolean(query.occupationCategory && query.occupationCategory.trim().length > 0);
         if (normalizedMaritalStatus) {
             where.maritalStatus = normalizedMaritalStatus;
         }
         else {
-            if (query.includeAllProfiles || isOccupationQuery) {
+            if ((isIncludeAllProfiles || isOccupationQuery) && !explicitShowInMatrimony) {
             }
             else {
                 where.maritalStatus = {
@@ -1586,13 +1605,9 @@ let ProfilesService = ProfilesService_1 = class ProfilesService {
                 };
             }
         }
-        if (query.includeAllProfiles || isOccupationQuery) {
+        if ((isIncludeAllProfiles || isOccupationQuery) && !explicitShowInMatrimony) {
             if (query.showInMatrimony !== undefined) {
-                where.showInMatrimony =
-                    query.showInMatrimony === true ||
-                        query.showInMatrimony === "true" ||
-                        query.showInMatrimony === 1 ||
-                        query.showInMatrimony === "1";
+                where.showInMatrimony = explicitShowInMatrimony;
             }
             where.NOT = [
                 ...(where.NOT || []),
@@ -1631,16 +1646,133 @@ let ProfilesService = ProfilesService_1 = class ProfilesService {
                 where.dateOfBirth.gt = minDate;
             }
         }
-        if (query.districtId) {
-            where.districtId = query.districtId;
+        const andConditions = [];
+        const cleanFilter = (val) => {
+            if (!val || typeof val !== "string")
+                return null;
+            const stripped = val.replace(/\s*\([^)]*\)/g, "").trim();
+            const lower = stripped.toLowerCase();
+            if (!stripped ||
+                lower === "all" ||
+                lower === "any" ||
+                lower === "all gujarat" ||
+                lower.startsWith("select ")) {
+                return null;
+            }
+            return stripped;
+        };
+        const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const districtAliases = {
+            ahmedabad: ["Ahmedabad", "Ahemdabad", "Ahmedavad", "Ahmadabad", "અમદાવાદ"],
+            sabarkantha: ["Sabarkantha", "Sabar Kantha", "Sabrkantha", "સાબરકાંઠા"],
+            banaskantha: ["Banaskantha", "Banas Kantha", "બનાસકાંઠા"],
+            mehsana: ["Mehsana", "Mahesana", "મહેસાણા"],
+            gandhinagar: ["Gandhinagar", "ગાંધીનગર"],
+            aravalli: ["Aravalli", "Arvalli", "અરવલ્લી"],
+            surat: ["Surat", "સુરત"],
+            vadodara: ["Vadodara", "Baroda", "વડોદરા"],
+            rajkot: ["Rajkot", "રાજકોટ"],
+            anand: ["Anand", "આણંદ"],
+            kheda: ["Kheda", "ખેડા"],
+            patan: ["Patan", "પાટણ"],
+            bhavnagar: ["Bhavnagar", "ભાવનગર"],
+            jamnagar: ["Jamnagar", "જામનગર"],
+            junagadh: ["Junagadh", "જૂનાગઢ"],
+            kutch: ["Kutch", "Kachchh", "કચ્છ"],
+            bharuch: ["Bharuch", "ભરૂચ"],
+            navsari: ["Navsari", "નવસારી"],
+            valsad: ["Valsad", "વલસાડ"],
+            surendranagar: ["Surendranagar", "સુરેન્દ્રનગર"],
+            panchmahal: ["Panchmahal", "Panchmahals", "પંચમહાલ"],
+            dahod: ["Dahod", "દાહોદ"],
+            amreli: ["Amreli", "અમરેલી"],
+            morbi: ["Morbi", "મોરબી"],
+            mahisagar: ["Mahisagar", "મહીસાગર"],
+            "chhota udaipur": ["Chhota Udaipur", "છોટા ઉદેપુર"],
+            "gir somnath": ["Gir Somnath", "ગીર સોમનાથ"],
+            botad: ["Botad", "બોટાદ"],
+            "devbhoomi dwarka": ["Devbhoomi Dwarka", "Dwarka", "દેવભૂમિ દ્વારકા"],
+            porbandar: ["Porbandar", "પોરબંદર"],
+            narmada: ["Narmada", "નર્મદા"],
+            tapi: ["Tapi", "તાપી"],
+            dang: ["Dang", "Dangs", "ડાંગ"],
+        };
+        const rawDistrictParam = (query.district || query.districtId || "").toString().trim();
+        if (rawDistrictParam) {
+            if (uuidRegex.test(rawDistrictParam)) {
+                const districtRow = await this.prisma.district?.findFirst?.({
+                    where: { id: rawDistrictParam },
+                    select: { id: true, name: true, gujaratiName: true },
+                });
+                if (districtRow) {
+                    const dOr = [
+                        { districtId: rawDistrictParam },
+                        { state: { contains: districtRow.name } },
+                        { city: { contains: districtRow.name } },
+                        { addressLine: { contains: districtRow.name } },
+                    ];
+                    if (districtRow.gujaratiName) {
+                        dOr.push({ state: { contains: districtRow.gujaratiName } });
+                        dOr.push({ city: { contains: districtRow.gujaratiName } });
+                    }
+                    andConditions.push({ OR: dOr });
+                }
+                else {
+                    where.districtId = rawDistrictParam;
+                }
+            }
+            else {
+                const cleanedDistrict = cleanFilter(rawDistrictParam);
+                if (cleanedDistrict) {
+                    const key = cleanedDistrict.toLowerCase();
+                    const aliases = new Set([
+                        cleanedDistrict,
+                        ...(districtAliases[key] || []),
+                    ]);
+                    const districtOr = [];
+                    for (const alias of aliases) {
+                        districtOr.push({ state: { contains: alias } });
+                        districtOr.push({ city: { contains: alias } });
+                        districtOr.push({ addressLine: { contains: alias } });
+                        districtOr.push({ district: { name: { contains: alias } } });
+                    }
+                    andConditions.push({ OR: districtOr });
+                }
+            }
         }
         if (query.talukaId) {
-            where.talukaId = query.talukaId;
+            if (uuidRegex.test(query.talukaId.trim())) {
+                where.talukaId = query.talukaId.trim();
+            }
+            else {
+                const cleanedTaluka = cleanFilter(query.talukaId);
+                if (cleanedTaluka) {
+                    andConditions.push({
+                        OR: [
+                            { city: { contains: cleanedTaluka } },
+                            { taluka: { name: { contains: cleanedTaluka } } },
+                        ],
+                    });
+                }
+            }
         }
         if (query.parganaId) {
-            where.parganaId = query.parganaId;
+            const rawParganaId = String(query.parganaId).trim();
+            if (uuidRegex.test(rawParganaId)) {
+                where.parganaId = rawParganaId;
+            }
+            else {
+                const cleanedParganaId = cleanFilter(rawParganaId);
+                if (cleanedParganaId) {
+                    andConditions.push({
+                        OR: [
+                            { nativePlace: { contains: cleanedParganaId } },
+                            { pargana: { name: { contains: cleanedParganaId } } },
+                        ],
+                    });
+                }
+            }
         }
-        const andConditions = [];
         if (query.occupationCategory) {
             const cat = query.occupationCategory.trim().toUpperCase();
             if (cat === "GOVERNMENT") {
@@ -1718,9 +1850,40 @@ let ProfilesService = ProfilesService_1 = class ProfilesService {
                 });
             }
             else {
-                andConditions.push({
-                    occupation: { contains: query.occupationCategory },
-                });
+                const rawOcc = cleanFilter(query.occupationCategory);
+                if (rawOcc) {
+                    const occParts = rawOcc
+                        .split("/")
+                        .map((p) => p.trim())
+                        .filter(Boolean);
+                    const occOr = [];
+                    for (const part of occParts) {
+                        occOr.push({ occupation: { contains: part } });
+                        occOr.push({ designation: { contains: part } });
+                        occOr.push({ organizationName: { contains: part } });
+                        occOr.push({ businessIndustry: { contains: part } });
+                        occOr.push({ businessService: { contains: part } });
+                    }
+                    if (occOr.length > 0) {
+                        andConditions.push({ OR: occOr });
+                    }
+                }
+            }
+        }
+        const explicitOccupation = cleanFilter(query.occupation);
+        if (explicitOccupation) {
+            const occParts = explicitOccupation
+                .split("/")
+                .map((p) => p.trim())
+                .filter(Boolean);
+            const occOr = [];
+            for (const part of occParts) {
+                occOr.push({ occupation: { contains: part } });
+                occOr.push({ designation: { contains: part } });
+                occOr.push({ organizationName: { contains: part } });
+            }
+            if (occOr.length > 0) {
+                andConditions.push({ OR: occOr });
             }
         }
         const searchTerm = query.search || query.keyword;
@@ -1751,33 +1914,56 @@ let ProfilesService = ProfilesService_1 = class ProfilesService {
                 });
             }
         }
-        const cleanFilter = (val) => {
-            if (!val || typeof val !== "string")
-                return null;
-            const stripped = val.replace(/\s*\([^)]*\)/g, "").trim();
-            if (!stripped ||
-                stripped.toLowerCase() === "all" ||
-                stripped.toLowerCase() === "any") {
-                return null;
-            }
-            return stripped;
-        };
-        const pargana = cleanFilter(query.pargana);
+        const rawPargana = query.pargana;
+        const pargana = cleanFilter(rawPargana);
         if (pargana) {
-            andConditions.push({
-                nativePlace: { contains: pargana },
-            });
+            const normalizedPargana = pargana
+                .replace(/^[0-9૦-૯]+\s*[.\-–]\s*/u, "")
+                .trim();
+            const parganaTerms = new Set();
+            if (normalizedPargana)
+                parganaTerms.add(normalizedPargana);
+            if (pargana && pargana !== normalizedPargana)
+                parganaTerms.add(pargana);
+            if (typeof rawPargana === "string") {
+                const parenMatch = rawPargana.match(/\(([^)]+)\)/);
+                if (parenMatch && parenMatch[1]) {
+                    const innerCleaned = parenMatch[1]
+                        .replace(/^[0-9૦-૯]+\s*[.\-–]\s*/u, "")
+                        .split(/[-–]/)[0]
+                        .trim();
+                    if (innerCleaned.length >= 2) {
+                        parganaTerms.add(innerCleaned);
+                    }
+                }
+            }
+            const parganaOr = [];
+            for (const term of parganaTerms) {
+                parganaOr.push({ nativePlace: { contains: term } });
+                parganaOr.push({ pargana: { name: { contains: term } } });
+                parganaOr.push({ pargana: { gujaratiName: { contains: term } } });
+            }
+            if (parganaOr.length > 0) {
+                andConditions.push({ OR: parganaOr });
+            }
         }
         const city = cleanFilter(query.city);
         if (city) {
             andConditions.push({
-                city: { contains: city },
+                OR: [
+                    { city: { contains: city } },
+                    { state: { contains: city } },
+                ],
             });
         }
         const education = cleanFilter(query.education);
         if (education) {
+            const eduTokens = education
+                .split("/")
+                .map((t) => t.trim())
+                .filter(Boolean);
             andConditions.push({
-                education: { contains: education },
+                OR: eduTokens.map((t) => ({ education: { contains: t } })),
             });
         }
         const religion = cleanFilter(query.religion);
@@ -1785,6 +1971,53 @@ let ProfilesService = ProfilesService_1 = class ProfilesService {
             andConditions.push({
                 religion: { contains: religion },
             });
+        }
+        const annualIncome = cleanFilter(query.annualIncome);
+        if (annualIncome) {
+            andConditions.push({
+                annualIncome: { contains: annualIncome },
+            });
+        }
+        const motherTongue = cleanFilter(query.motherTongue);
+        if (motherTongue) {
+            andConditions.push({
+                motherTongue: { contains: motherTongue },
+            });
+        }
+        const rawIsAbroad = query.isAbroad;
+        if (rawIsAbroad !== undefined && rawIsAbroad !== null && String(rawIsAbroad).trim() !== "") {
+            const abroadStr = String(rawIsAbroad).trim().toLowerCase();
+            if (rawIsAbroad === true ||
+                abroadStr === "true" ||
+                abroadStr === "1" ||
+                abroadStr.startsWith("yes") ||
+                abroadStr.includes("હા")) {
+                andConditions.push({ isAbroad: true });
+            }
+            else if (rawIsAbroad === false ||
+                abroadStr === "false" ||
+                abroadStr === "0" ||
+                abroadStr.startsWith("no") ||
+                abroadStr.includes("ના")) {
+                andConditions.push({ isAbroad: false });
+            }
+        }
+        const pwbdCategory = cleanFilter(query.pwbdCategory);
+        if (pwbdCategory) {
+            const pwbdTerms = new Set([pwbdCategory]);
+            const parts = pwbdCategory.split(/\s*-\s*/).map((p) => p.trim()).filter(Boolean);
+            for (const p of parts) {
+                if (p.length >= 2)
+                    pwbdTerms.add(p);
+            }
+            andConditions.push({
+                OR: Array.from(pwbdTerms).map((term) => ({
+                    pwbdCategory: { contains: term },
+                })),
+            });
+        }
+        if (query.verification === client_1.VerificationStatus.VERIFIED) {
+            andConditions.push({ isVerified: true });
         }
         if (andConditions.length > 0) {
             where.AND = andConditions;
@@ -1824,19 +2057,24 @@ let ProfilesService = ProfilesService_1 = class ProfilesService {
             }),
         ]);
         const sanitizedItems = items.map((item) => this.sanitizeProfileForListing(item));
+        const totalPages = total === 0 ? 0 : Math.ceil(total / limit);
         return {
             items: sanitizedItems,
             meta: {
                 page,
                 limit,
                 total,
-                totalPages: Math.ceil(total / limit),
+                totalPages,
+                hasNextPage: page < totalPages,
+                hasPreviousPage: page > 1,
             },
         };
     }
     async searchProfiles(query, viewerUser) {
         const baseQuery = {
             ...query,
+            page: query.page ?? 1,
+            limit: query.limit ?? 20,
             ageMin: query.ageMin ?? query.ageFrom,
             ageMax: query.ageMax ?? query.ageTo,
             search: query.search || query.keyword,

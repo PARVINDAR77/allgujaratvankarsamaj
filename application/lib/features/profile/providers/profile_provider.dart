@@ -23,6 +23,9 @@ class ProfileState {
   final List<ProfileModel> profiles;
   final PaginationMeta? meta;
   final ApiFailure? error;
+  final String? activeGender;
+  final String? activeSearch;
+  final int filterRevision;
 
   ProfileState({
     this.isLoading = false,
@@ -30,6 +33,9 @@ class ProfileState {
     this.profiles = const [],
     this.meta,
     this.error,
+    this.activeGender,
+    this.activeSearch,
+    this.filterRevision = 0,
   });
 
   ProfileState copyWith({
@@ -38,19 +44,32 @@ class ProfileState {
     List<ProfileModel>? profiles,
     PaginationMeta? meta,
     ApiFailure? error,
+    String? activeGender,
+    String? activeSearch,
+    int? filterRevision,
+    bool clearMeta = false,
   }) {
     return ProfileState(
       isLoading: isLoading ?? this.isLoading,
       isLoadingNextPage: isLoadingNextPage ?? this.isLoadingNextPage,
       profiles: profiles ?? this.profiles,
-      meta: meta ?? this.meta,
+      meta: clearMeta ? null : (meta ?? this.meta),
       error: error,
+      activeGender: activeGender ?? this.activeGender,
+      activeSearch: activeSearch ?? this.activeSearch,
+      filterRevision: filterRevision ?? this.filterRevision,
     );
   }
 }
 
 class ProfileNotifier extends StateNotifier<ProfileState> {
+  static const int defaultPageSize = 15;
+
   final ProfileRepository _repository;
+
+  // Monotonically increasing request sequence ID to ignore stale out-of-order responses
+  int _requestId = 0;
+  int _currentPage = 1;
 
   // Filter states
   String? _searchQuery;
@@ -59,13 +78,26 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
   String? _maritalStatus;
   int? _minAge;
   int? _maxAge;
-  String? _districtId;
+  String? _district;
+  String? _pargana;
+  String? _education;
+  String? _religion;
+  String? _annualIncome;
+  String? _motherTongue;
+  bool? _isAbroad;
+  String? _pwbdCategory;
   String? _occupationCategory;
 
   String? get currentGender => _gender;
+  String? get currentSearch => _searchQuery;
 
   ProfileNotifier(this._repository) : super(ProfileState(isLoading: true)) {
-    Future.microtask(() => fetchFirstPage());
+    // Only run initial default fetch if no screen has called updateFilters() before the microtask executes
+    Future.microtask(() {
+      if (_requestId == 0) {
+        fetchFirstPage();
+      }
+    });
   }
 
   Future<void> updateFilters({
@@ -76,7 +108,16 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
     int? minAge,
     int? maxAge,
     String? districtId,
+    String? district,
+    String? pargana,
+    String? education,
+    String? religion,
+    String? annualIncome,
+    String? motherTongue,
+    bool? isAbroad,
+    String? pwbdCategory,
     String? occupationCategory,
+    bool isExternalReset = false,
   }) async {
     _searchQuery = search;
     _gender = gender;
@@ -84,37 +125,92 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
     _maritalStatus = maritalStatus ?? status;
     _minAge = minAge;
     _maxAge = maxAge;
-    _districtId = districtId;
+    _district = (district != null && district.isNotEmpty) ? district : districtId;
+    _pargana = pargana;
+    _education = education;
+    _religion = religion;
+    _annualIncome = annualIncome;
+    _motherTongue = motherTongue;
+    _isAbroad = isAbroad;
+    _pwbdCategory = pwbdCategory;
     _occupationCategory = occupationCategory;
-    state = state.copyWith(isLoading: true, profiles: [], error: null);
-    await fetchFirstPage();
+    _currentPage = 1;
+
+    state = state.copyWith(
+      isLoading: true,
+      isLoadingNextPage: false,
+      profiles: [],
+      clearMeta: true,
+      error: null,
+      activeGender: gender ?? '',
+      activeSearch: search ?? '',
+      filterRevision: isExternalReset ? state.filterRevision + 1 : state.filterRevision,
+    );
+    await goToPage(1);
   }
 
   Future<void> fetchFirstPage() async {
-    state = state.copyWith(isLoading: true, error: null);
+    await goToPage(1);
+  }
+
+  Future<void> fetchCurrentPage() async {
+    await goToPage(_currentPage);
+  }
+
+  Future<void> goToPage(int page) async {
+    final safePage = page < 1 ? 1 : page;
+    final reqId = ++_requestId;
+    _currentPage = safePage;
+
+    state = state.copyWith(
+      isLoading: true,
+      isLoadingNextPage: false,
+      error: null,
+      activeGender: _gender ?? '',
+      activeSearch: _searchQuery ?? '',
+    );
+
     try {
+      final isExplicitMarried = _maritalStatus == 'MARRIED';
       final result = await _repository.getProfiles(
-        page: 1,
-        limit: 20,
+        page: safePage,
+        limit: defaultPageSize,
         search: _searchQuery,
         gender: _gender,
         status: _status,
         maritalStatus: _maritalStatus,
         minAge: _minAge,
         maxAge: _maxAge,
-        districtId: _districtId,
+        district: _district,
+        pargana: _pargana,
+        education: _education,
+        religion: _religion,
+        annualIncome: _annualIncome,
+        motherTongue: _motherTongue,
+        isAbroad: _isAbroad,
+        pwbdCategory: _pwbdCategory,
         occupationCategory: _occupationCategory,
+        showInMatrimony: isExplicitMarried ? null : true,
       );
+
+      // Discard stale out-of-order response
+      if (reqId != _requestId) return;
+
       state = state.copyWith(
         isLoading: false,
+        isLoadingNextPage: false,
         profiles: result.profiles,
         meta: result.meta,
+        error: null,
       );
     } on ApiFailure catch (e) {
-      state = state.copyWith(isLoading: false, error: e);
+      if (reqId != _requestId) return;
+      state = state.copyWith(isLoading: false, isLoadingNextPage: false, error: e);
     } catch (e) {
+      if (reqId != _requestId) return;
       state = state.copyWith(
         isLoading: false,
+        isLoadingNextPage: false,
         error: ApiFailure(type: ApiFailureType.unknown, message: e.toString()),
       );
     }
@@ -124,30 +220,50 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
     if (state.isLoading || state.isLoadingNextPage || state.meta == null || !state.meta!.hasNextPage) {
       return;
     }
-    
+
+    final reqId = ++_requestId;
+    final nextPage = state.meta!.page + 1;
     state = state.copyWith(isLoadingNextPage: true, error: null);
     try {
-      final nextPage = state.meta!.page + 1;
+      final isExplicitMarried = _maritalStatus == 'MARRIED';
       final result = await _repository.getProfiles(
         page: nextPage,
-        limit: state.meta!.limit,
+        limit: state.meta!.limit > 0 ? state.meta!.limit : defaultPageSize,
         search: _searchQuery,
         gender: _gender,
         status: _status,
         maritalStatus: _maritalStatus,
         minAge: _minAge,
         maxAge: _maxAge,
-        districtId: _districtId,
+        district: _district,
+        pargana: _pargana,
+        education: _education,
+        religion: _religion,
+        annualIncome: _annualIncome,
+        motherTongue: _motherTongue,
+        isAbroad: _isAbroad,
+        pwbdCategory: _pwbdCategory,
         occupationCategory: _occupationCategory,
+        showInMatrimony: isExplicitMarried ? null : true,
       );
+
+      if (reqId != _requestId) return;
+
+      _currentPage = nextPage;
+      final existingIds = state.profiles.map((p) => p.id).toSet();
+      final dedupedNew = result.profiles.where((p) => !existingIds.contains(p.id)).toList();
+
       state = state.copyWith(
         isLoadingNextPage: false,
-        profiles: [...state.profiles, ...result.profiles],
+        profiles: [...state.profiles, ...dedupedNew],
         meta: result.meta,
+        error: null,
       );
     } on ApiFailure catch (e) {
+      if (reqId != _requestId) return;
       state = state.copyWith(isLoadingNextPage: false, error: e);
     } catch (e) {
+      if (reqId != _requestId) return;
       state = state.copyWith(
         isLoadingNextPage: false,
         error: ApiFailure(type: ApiFailureType.unknown, message: e.toString()),

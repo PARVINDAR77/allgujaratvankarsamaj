@@ -2,6 +2,8 @@ import { Test, TestingModule } from "@nestjs/testing";
 import { Gender, MaritalStatus, ProfileStatus, Role } from "@prisma/client";
 import { ProfilesService } from "./profiles.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { Gender as QueryGender } from "../common/enums/profile.enums";
+import { normalizeGender } from "./dto/normalize-profile.helper";
 
 describe("ProfilesService Privacy Boundary Tests", () => {
   let service: ProfilesService;
@@ -434,6 +436,157 @@ describe("ProfilesService Privacy Boundary Tests", () => {
           }),
         }),
       );
+    });
+  });
+
+  describe("Matrimony Pagination & Search Filter Fixes", () => {
+    it("MUST return accurate hasNextPage and hasPreviousPage across pages and empty results", async () => {
+      // Page 1 of 6 (115 boys, 20 per page)
+      prisma.matrimonialProfile.count.mockResolvedValueOnce(115);
+      prisma.matrimonialProfile.findMany.mockResolvedValueOnce([mockTargetProfile]);
+      const p1 = await service.getProfiles({ page: 1, limit: 20, gender: QueryGender.MALE });
+      expect(p1.meta).toEqual({
+        page: 1,
+        limit: 20,
+        total: 115,
+        totalPages: 6,
+        hasNextPage: true,
+        hasPreviousPage: false,
+      });
+
+      // Page 3 of 6
+      prisma.matrimonialProfile.count.mockResolvedValueOnce(115);
+      prisma.matrimonialProfile.findMany.mockResolvedValueOnce([mockTargetProfile]);
+      const p3 = await service.getProfiles({ page: 3, limit: 20, gender: QueryGender.MALE });
+      expect(p3.meta).toEqual({
+        page: 3,
+        limit: 20,
+        total: 115,
+        totalPages: 6,
+        hasNextPage: true,
+        hasPreviousPage: true,
+      });
+
+      // Last page (6 of 6)
+      prisma.matrimonialProfile.count.mockResolvedValueOnce(115);
+      prisma.matrimonialProfile.findMany.mockResolvedValueOnce([mockTargetProfile]);
+      const p6 = await service.getProfiles({ page: 6, limit: 20, gender: QueryGender.MALE });
+      expect(p6.meta).toEqual({
+        page: 6,
+        limit: 20,
+        total: 115,
+        totalPages: 6,
+        hasNextPage: false,
+        hasPreviousPage: true,
+      });
+
+      // Empty result set
+      prisma.matrimonialProfile.count.mockResolvedValueOnce(0);
+      prisma.matrimonialProfile.findMany.mockResolvedValueOnce([]);
+      const empty = await service.getProfiles({ page: 1, limit: 20, gender: QueryGender.FEMALE });
+      expect(empty.meta).toEqual({
+        page: 1,
+        limit: 20,
+        total: 0,
+        totalPages: 0,
+        hasNextPage: false,
+        hasPreviousPage: false,
+      });
+    });
+
+    it("MUST match text district names against state/city/addressLine instead of querying NULL districtId FK", async () => {
+      prisma.matrimonialProfile.count.mockResolvedValue(19);
+      prisma.matrimonialProfile.findMany.mockResolvedValue([mockTargetProfile]);
+
+      await service.getProfiles({
+        page: 1,
+        limit: 20,
+        gender: QueryGender.MALE,
+        districtId: "Ahmedabad (અમદાવાદ)",
+      });
+
+      const countArg = prisma.matrimonialProfile.count.mock.calls[0][0];
+      expect(countArg.where.districtId).toBeUndefined();
+      expect(countArg.where.AND).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            OR: expect.arrayContaining([
+              { state: { contains: "Ahmedabad" } },
+              { city: { contains: "Ahmedabad" } },
+              { state: { contains: "અમદાવાદ" } },
+            ]),
+          }),
+        ]),
+      );
+    });
+
+    it("MUST apply all Matrimony advanced filters and keep MARRIED excluded when showInMatrimony=true with occupationCategory", async () => {
+      prisma.matrimonialProfile.count.mockResolvedValue(3);
+      prisma.matrimonialProfile.findMany.mockResolvedValue([mockTargetProfile]);
+
+      await service.getProfiles({
+        page: 1,
+        limit: 15,
+        gender: Gender.FEMALE,
+        occupationCategory: "GOVERNMENT",
+        showInMatrimony: true,
+        pargana: "35 Gam Pargana (૧૦૩. ૩૫ પરગણું - ઈડર)",
+        education: "B.Tech / B.E.",
+        religion: "Hindu (હિન્દુ)",
+        annualIncome: "5 to 10 Lakh",
+        motherTongue: "Gujarati (ગુજરાતી)",
+        isAbroad: "true",
+        pwbdCategory: "VI - Visual Impairment (દૃષ્ટિ દિવ્યાંગતા)",
+      } as any);
+
+      const countArg = prisma.matrimonialProfile.count.mock.calls[0][0];
+      expect(countArg.where.showInMatrimony).toBe(true);
+      expect(countArg.where.maritalStatus).toEqual({
+        in: [
+          MaritalStatus.NEVER_MARRIED,
+          MaritalStatus.DIVORCED,
+          MaritalStatus.WIDOWED,
+          MaritalStatus.SEPARATED,
+        ],
+      });
+      expect(countArg.where.AND).toEqual(
+        expect.arrayContaining([
+          { isAbroad: true },
+          { religion: { contains: "Hindu" } },
+          { annualIncome: { contains: "5 to 10 Lakh" } },
+          { motherTongue: { contains: "Gujarati" } },
+          expect.objectContaining({
+            OR: expect.arrayContaining([
+              { nativePlace: { contains: "35 Gam Pargana" } },
+              { nativePlace: { contains: "૩૫ પરગણું" } },
+            ]),
+          }),
+        ]),
+      );
+    });
+
+    it("MUST preserve non-matrimony directory queries (Government/Private sections) including married profiles", async () => {
+      prisma.matrimonialProfile.count.mockResolvedValue(42);
+      prisma.matrimonialProfile.findMany.mockResolvedValue([mockTargetProfile]);
+
+      await service.getProfiles({
+        page: 1,
+        limit: 15,
+        occupationCategory: "GOVERNMENT",
+      });
+
+      const countArg = prisma.matrimonialProfile.count.mock.calls[0][0];
+      expect(countArg.where.maritalStatus).toBeUndefined();
+      expect(countArg.where.showInMatrimony).toBeUndefined();
+    });
+
+    it("MUST normalize Gujarati gender keywords accurately", () => {
+      expect(normalizeGender("યુવતી")).toBe(Gender.FEMALE);
+      expect(normalizeGender("છોકરી")).toBe(Gender.FEMALE);
+      expect(normalizeGender("દીકરી")).toBe(Gender.FEMALE);
+      expect(normalizeGender("યુવક")).toBe(Gender.MALE);
+      expect(normalizeGender("છોકરો")).toBe(Gender.MALE);
+      expect(normalizeGender("દીકરો")).toBe(Gender.MALE);
     });
   });
 });

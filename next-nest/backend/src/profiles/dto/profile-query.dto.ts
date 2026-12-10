@@ -27,12 +27,12 @@ export class BaseProfileQueryDto {
   @Min(1)
   page?: number = 1;
 
-  @ApiPropertyOptional({ description: "Number of items per page", default: 10 })
+  @ApiPropertyOptional({ description: "Number of items per page", default: 20 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  limit?: number = 10;
+  limit?: number = 20;
 
   @ApiPropertyOptional({ description: "Filter by gender", enum: Gender })
   @IsOptional()
@@ -63,10 +63,15 @@ export class BaseProfileQueryDto {
   @IsInt()
   ageMax?: number;
 
-  @ApiPropertyOptional({ description: "Filter by district ID" })
+  @ApiPropertyOptional({ description: "Filter by district ID or district name" })
   @IsOptional()
   @IsString()
   districtId?: string;
+
+  @ApiPropertyOptional({ description: "Filter by district name" })
+  @IsOptional()
+  @IsString()
+  district?: string;
 
   @ApiPropertyOptional({ description: "Filter by taluka ID" })
   @IsOptional()
@@ -133,6 +138,38 @@ export class BaseProfileQueryDto {
   @IsOptional()
   @IsString()
   occupation?: string;
+
+  @ApiPropertyOptional({ description: "Religion filter" })
+  @IsOptional()
+  @IsString()
+  religion?: string;
+
+  @ApiPropertyOptional({ description: "Annual income filter" })
+  @IsOptional()
+  @IsString()
+  annualIncome?: string;
+
+  @ApiPropertyOptional({ description: "Mother tongue filter" })
+  @IsOptional()
+  @IsString()
+  motherTongue?: string;
+
+  @ApiPropertyOptional({ description: "Studying/working abroad filter (true/false)" })
+  @IsOptional()
+  isAbroad?: any;
+
+  @ApiPropertyOptional({ description: "PwBD disability category filter" })
+  @IsOptional()
+  @IsString()
+  pwbdCategory?: string;
+
+  @ApiPropertyOptional({ description: "Include all community profiles regardless of marital status" })
+  @IsOptional()
+  includeAllProfiles?: any;
+
+  @ApiPropertyOptional({ description: "Filter by showInMatrimony flag" })
+  @IsOptional()
+  showInMatrimony?: any;
 
   @ApiPropertyOptional({ description: "Age from (alias for ageMin)" })
   @IsOptional()

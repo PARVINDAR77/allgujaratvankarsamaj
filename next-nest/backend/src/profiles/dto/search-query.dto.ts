@@ -13,12 +13,12 @@ export class SearchQueryDto {
   @Min(1)
   page?: number = 1;
 
-  @ApiPropertyOptional({ default: 10 })
+  @ApiPropertyOptional({ default: 20 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  limit?: number = 10;
+  limit?: number = 20;
 
   @ApiPropertyOptional({ enum: Gender })
   @IsOptional()
@@ -83,6 +83,11 @@ export class SearchQueryDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  district?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   talukaId?: string;
 
   @ApiPropertyOptional()
@@ -139,6 +144,19 @@ export class SearchQueryDto {
   @IsOptional()
   @IsString()
   motherTongue?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  isAbroad?: any;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  pwbdCategory?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  includeAllProfiles?: any;
 
   @ApiPropertyOptional({ enum: VerificationStatus })
   @IsOptional()

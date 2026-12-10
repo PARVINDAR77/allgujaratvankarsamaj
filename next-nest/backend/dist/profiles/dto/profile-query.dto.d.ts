@@ -18,6 +18,7 @@ export declare class BaseProfileQueryDto {
     ageMin?: number;
     ageMax?: number;
     districtId?: string;
+    district?: string;
     talukaId?: string;
     occupationCategory?: string;
     verification?: VerificationStatus;
@@ -29,6 +30,13 @@ export declare class BaseProfileQueryDto {
     city?: string;
     education?: string;
     occupation?: string;
+    religion?: string;
+    annualIncome?: string;
+    motherTongue?: string;
+    isAbroad?: any;
+    pwbdCategory?: string;
+    includeAllProfiles?: any;
+    showInMatrimony?: any;
     ageFrom?: number;
     ageTo?: number;
     sortBy?: ProfileSortField;

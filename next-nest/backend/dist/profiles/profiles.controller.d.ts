@@ -13,6 +13,8 @@ export declare class ProfilesController {
             limit: number;
             total: number;
             totalPages: number;
+            hasNextPage: boolean;
+            hasPreviousPage: boolean;
         };
     }>;
     searchQueryPost(query: SearchQueryDto, req: any): Promise<{
@@ -79,6 +81,8 @@ export declare class ProfilesController {
             limit: number;
             total: number;
             totalPages: number;
+            hasNextPage: boolean;
+            hasPreviousPage: boolean;
         };
     }>;
     searchQueryGet(query: SearchQueryDto, req: any): Promise<{
@@ -145,6 +149,8 @@ export declare class ProfilesController {
             limit: number;
             total: number;
             totalPages: number;
+            hasNextPage: boolean;
+            hasPreviousPage: boolean;
         };
     }>;
     getFamilyDirectory(search: string | undefined, req: any): Promise<{

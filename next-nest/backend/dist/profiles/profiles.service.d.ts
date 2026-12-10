@@ -219,6 +219,8 @@ export declare class ProfilesService {
             limit: number;
             total: number;
             totalPages: number;
+            hasNextPage: boolean;
+            hasPreviousPage: boolean;
         };
     }>;
     searchProfiles(query: SearchQueryDto, viewerUser?: any): Promise<{
@@ -285,6 +287,8 @@ export declare class ProfilesService {
             limit: number;
             total: number;
             totalPages: number;
+            hasNextPage: boolean;
+            hasPreviousPage: boolean;
         };
     }>;
     private syncSamajServicePerson;

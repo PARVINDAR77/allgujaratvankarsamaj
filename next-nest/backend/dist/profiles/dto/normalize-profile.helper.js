@@ -17,7 +17,11 @@ function normalizeGender(val) {
         s.includes("BRIDE") ||
         s.includes("GIRL") ||
         s.includes("સ્ત્રી") ||
-        s.includes("કન્યા")) {
+        s.includes("કન્યા") ||
+        s.includes("યુવતી") ||
+        s.includes("છોકરી") ||
+        s.includes("દીકરી") ||
+        s.includes("મહિલા")) {
         return profile_enums_1.Gender.FEMALE;
     }
     if (s === "MALE" ||
@@ -28,7 +32,10 @@ function normalizeGender(val) {
         s.includes("GROOM") ||
         s.includes("BOY") ||
         s.includes("પુરુષ") ||
-        s.includes("વર")) {
+        s.includes("વર") ||
+        s.includes("યુવક") ||
+        s.includes("છોકરો") ||
+        s.includes("દીકરો")) {
         return profile_enums_1.Gender.MALE;
     }
     if (s === "OTHER" || s.includes("OTHER") || s.includes("અન્ય")) {

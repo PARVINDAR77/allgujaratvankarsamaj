@@ -330,6 +330,64 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
   }
 
   Future<void> _submitProfile() async {
+    final firstName = _firstName.trim();
+    final lastName = _lastName.trim();
+
+    // 0. Mandatory personal details validation (prevents silent "New User" / MALE defaults)
+    if (firstName.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('કૃપા કરીને ઉમેદવારનું પ્રથમ નામ દાખલ કરો (Please enter First Name)'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    if (lastName.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('કૃપા કરીને અટક / ઉપનામ દાખલ કરો (Please enter Last Name)'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    if (_gender == null || _gender!.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('કૃપા કરીને જાતિ (પુરુષ / સ્ત્રી) પસંદ કરો (Please select Gender: Male or Female)'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    if (_dob == null || _dob!.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('કૃપા કરીને જન્મ તારીખ પસંદ કરો (Please select Date of Birth)'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+    final parsedDob = DateTime.tryParse(_dob!);
+    if (parsedDob != null) {
+      final now = DateTime.now();
+      int age = now.year - parsedDob.year;
+      if (now.month < parsedDob.month || (now.month == parsedDob.month && now.day < parsedDob.day)) {
+        age--;
+      }
+      if (age < 18) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('ઉમેદવારની ઉંમર ઓછામાં ઓછી 18 વર્ષ હોવી જોઈએ (Candidate must be at least 18 years old)'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+    }
+
     final mobile = _mobileNumber.trim();
     final email = _emailAddress.trim();
     final fatherPhone = _fatherContact.trim();
@@ -1041,7 +1099,7 @@ class _CreateProfileScreenState extends ConsumerState<CreateProfileScreen> {
               _buildTextField('First Name (પ્રથમ નામ) *', 'Enter First Name (પ્રથમ નામ)', Icons.badge_outlined, onChanged: (v) => setState(() => _firstName = v)),
               _buildTextField('Last Name (અટક / ઉપનામ) *', 'Enter Last Name (અટક / ઉપનામ)', Icons.badge_outlined, onChanged: (v) => setState(() => _lastName = v)),
               _buildTextField('Date of Birth *', _dob ?? 'Tap to select date of birth', Icons.cake_outlined, isDropdown: true, readOnly: true, onTap: () => _selectDate(context)),
-              _buildDropdownField('Gender (જાતિ) *', 'Male (પુરુષ)', Icons.people_alt_outlined, ['Male (પુરુષ)', 'Female (સ્ત્રી)'], value: _gender, onChanged: (v) => setState(() => _gender = v)),
+              _buildDropdownField('Gender (જાતિ) *', 'Select Gender (જાતિ પસંદ કરો)', Icons.people_alt_outlined, ['Male (પુરુષ)', 'Female (સ્ત્રી)'], value: _gender, onChanged: (v) => setState(() => _gender = v)),
               _buildDropdownField(
                 'Marital Status (વૈવાહિક સ્થિતિ) *',
                 'Never Married (અપરિણીત)',

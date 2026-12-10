@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../profile/providers/profile_provider.dart';
 import '../../../profile/providers/master_data_provider.dart';
 import '../../../../shared/models/profile_model.dart';
 import '../../../../shared/constants/pargana_constants.dart';
@@ -108,34 +107,48 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
       }
     }
 
-    // 5. Parse District
-    String? district;
-    if (_livingIn != 'Any') {
-      district = _livingIn;
+    // 5. Parse District, Pargana, Education, Religion, Income, Mother Tongue, Abroad, PwBD
+    String? cleanOption(String val) {
+      final trimmed = val.trim();
+      if (trimmed.isEmpty || trimmed == 'Any' || trimmed == 'All' || trimmed.startsWith('Select ')) {
+        return null;
+      }
+      return trimmed;
+    }
+
+    final district = cleanOption(_livingIn)?.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
+    final pargana = cleanOption(_pargana);
+    final education = cleanOption(_education);
+    final religion = cleanOption(_religion);
+    final annualIncome = cleanOption(_income);
+    final motherTongue = cleanOption(_motherTongue);
+    final pwbdCategory = cleanOption(_pwbdCategory);
+    String? isAbroadParam;
+    if (_studyingAbroad != 'Any') {
+      if (_studyingAbroad.toLowerCase().startsWith('yes') || _studyingAbroad.contains('હા')) {
+        isAbroadParam = 'true';
+      } else if (_studyingAbroad.toLowerCase().startsWith('no') || _studyingAbroad.contains('ના')) {
+        isAbroadParam = 'false';
+      }
     }
 
     final keyword = _idSearchController.text.trim();
 
-    // 6. Update Riverpod Filters
-    ref.read(profileNotifierProvider.notifier).updateFilters(
-      search: keyword.isNotEmpty ? keyword : null,
-      gender: gender,
-      maritalStatus: apiMarital,
-      status: apiMarital,
-      minAge: minAge,
-      maxAge: maxAge,
-      districtId: district,
-      occupationCategory: occCat,
-    );
-
-    // 7. Direct navigation to search results with all active parameters
+    // 6. Direct navigation to search results with ALL active parameters (single deterministic fetch)
     final qParams = <String, String>{
       'gender': gender,
       if (apiMarital != null) 'maritalStatus': apiMarital,
       if (minAge != null) 'minAge': minAge.toString(),
       if (maxAge != null) 'maxAge': maxAge.toString(),
-      if (district != null) 'districtId': district,
+      if (district != null && district.isNotEmpty) 'district': district,
+      if (pargana != null) 'pargana': pargana,
+      if (education != null) 'education': education,
       if (occCat != null) 'occupationCategory': occCat,
+      if (religion != null) 'religion': religion,
+      if (annualIncome != null) 'annualIncome': annualIncome,
+      if (motherTongue != null) 'motherTongue': motherTongue,
+      if (isAbroadParam != null) 'isAbroad': isAbroadParam,
+      if (pwbdCategory != null) 'pwbdCategory': pwbdCategory,
       if (keyword.isNotEmpty) 'search': keyword,
     };
     final uri = Uri(path: '/search-results', queryParameters: qParams);

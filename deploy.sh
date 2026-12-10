@@ -500,8 +500,9 @@ ln -sfn "$PERSISTENT_UPLOADS" "${APP_WEB_ROOT}_tmp/uploads"
 # 2a. Copy Next.js Admin Panel (Base)
 echo "Merging Next.js Admin Panel..."
 cp -r "$PROJECT_ROOT/next-nest/frontend/out/"* "${APP_WEB_ROOT}_tmp/" || true
-# Remove Next.js index.html so it doesn't conflict with Flutter's main entry point
+# Remove Next.js index.html and legacy matrimony/search static folders so Flutter Web owns Matrimony routes cleanly
 rm -f "${APP_WEB_ROOT}_tmp/index.html"
+rm -rf "${APP_WEB_ROOT}_tmp/matrimony" "${APP_WEB_ROOT}_tmp/search" "${APP_WEB_ROOT}_tmp/matrimony.html" "${APP_WEB_ROOT}_tmp/search.html"
 
 # Inject Next.js Apache .htaccess into the admin folder for static exports
 mkdir -p "${APP_WEB_ROOT}_tmp/admin"
