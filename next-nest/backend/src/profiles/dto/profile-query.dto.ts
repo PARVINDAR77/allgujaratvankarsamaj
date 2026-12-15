@@ -73,10 +73,20 @@ export class BaseProfileQueryDto {
   @IsString()
   district?: string;
 
-  @ApiPropertyOptional({ description: "Filter by taluka ID" })
+  @ApiPropertyOptional({ description: "Filter by taluka ID or name" })
   @IsOptional()
   @IsString()
   talukaId?: string;
+
+  @ApiPropertyOptional({ description: "Filter by taluka name (alias for talukaId)" })
+  @IsOptional()
+  @IsString()
+  taluka?: string;
+
+  @ApiPropertyOptional({ description: "Filter by blood group (e.g. A+, B+, O+)" })
+  @IsOptional()
+  @IsString()
+  bloodGroup?: string;
 
   @ApiPropertyOptional({
     description:

@@ -1608,6 +1608,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
     }
 
+    // Mobile-only one-time login guard: never flash the login form while restoring
+    // an existing mobile session or immediately before redirecting out of /login.
+    final authState = ref.watch(authNotifierProvider);
+    final isRestoringMobileSession = authState.isAuthenticated ||
+        authState.status == AuthStatus.initial ||
+        (authState.status == AuthStatus.loading && !_isLoading);
+    if (isRestoringMobileSession) {
+      return const Scaffold(
+        backgroundColor: Color(0xFF020B18),
+        body: Center(
+          child: CircularProgressIndicator(
+            color: Color(0xFFD4AF37),
+          ),
+        ),
+      );
+    }
+
     return _buildMobileLoginView(size, availableHeight);
   }
 

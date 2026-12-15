@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../home/presentation/widgets/web_home_header.dart';
 import '../../../home/presentation/widgets/web_home_footer.dart';
+import '../../../../shared/utils/location_filter_helper.dart';
 import '../../models/family_model.dart';
 import '../../providers/family_provider.dart';
 
@@ -965,34 +966,39 @@ class _FamilyDetailsScreenState extends ConsumerState<FamilyDetailsScreen> {
     );
   }
 
-  // --- WEB DATA CONTENT & FILTERING ---
-  Widget _buildWebDataContent(BuildContext context, List<FamilyModel> families, bool isDesktop) {
-    final filtered = families.where((f) {
-      // City filter
+  List<FamilyModel> _filterFamilies(List<FamilyModel> families) {
+    return families.where((f) {
+      // City filter (bilingual English + Gujarati + spelling aliases + nativePlace)
       if (_selectedCity != 'All') {
-        final cEng = f.cityEng.toLowerCase();
-        final dEng = (f.district ?? '').toLowerCase();
-        final target = _selectedCity.toLowerCase();
-        if (!cEng.contains(target) && !dEng.contains(target)) {
-          return false;
-        }
+        final matchedCity = LocationFilterHelper.matchesLocation(_selectedCity, [
+          f.cityEng,
+          f.cityGuj,
+          f.district,
+          f.nativePlace,
+        ]);
+        if (!matchedCity) return false;
       }
 
-      // Query search
-      if (_searchQuery.trim().isEmpty) return true;
-      final q = _searchQuery.toLowerCase().trim();
-      return f.nameGuj.toLowerCase().contains(q) ||
-          f.nameEng.toLowerCase().contains(q) ||
-          f.surname.toLowerCase().contains(q) ||
-          (f.headName != null && f.headName!.toLowerCase().contains(q)) ||
-          (f.headNameGuj != null && f.headNameGuj!.toLowerCase().contains(q)) ||
-          f.cityGuj.toLowerCase().contains(q) ||
-          f.cityEng.toLowerCase().contains(q) ||
-          (f.mosal != null && f.mosal!.toLowerCase().contains(q)) ||
-          (f.nativePlace != null && f.nativePlace!.toLowerCase().contains(q)) ||
-          (f.fatherName != null && f.fatherName!.toLowerCase().contains(q)) ||
-          (f.district != null && f.district!.toLowerCase().contains(q));
+      // Multi-token trimmed case-insensitive query search
+      return LocationFilterHelper.matchesSearchQuery(_searchQuery, [
+        f.nameGuj,
+        f.nameEng,
+        f.surname,
+        f.headName,
+        f.headNameGuj,
+        f.cityGuj,
+        f.cityEng,
+        f.mosal,
+        f.nativePlace,
+        f.fatherName,
+        f.district,
+      ]);
     }).toList();
+  }
+
+  // --- WEB DATA CONTENT & FILTERING ---
+  Widget _buildWebDataContent(BuildContext context, List<FamilyModel> families, bool isDesktop) {
+    final filtered = _filterFamilies(families);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1592,32 +1598,7 @@ class _FamilyDetailsScreenState extends ConsumerState<FamilyDetailsScreen> {
                             ),
                           ),
                           data: (families) {
-                            final filtered = families.where((f) {
-                              // City filter
-                              if (_selectedCity != 'All') {
-                                final cEng = f.cityEng.toLowerCase();
-                                final dEng = (f.district ?? '').toLowerCase();
-                                final target = _selectedCity.toLowerCase();
-                                if (!cEng.contains(target) && !dEng.contains(target)) {
-                                  return false;
-                                }
-                              }
-
-                              // Query search
-                              if (_searchQuery.trim().isEmpty) return true;
-                              final q = _searchQuery.toLowerCase().trim();
-                              return f.nameGuj.toLowerCase().contains(q) ||
-                                  f.nameEng.toLowerCase().contains(q) ||
-                                  f.surname.toLowerCase().contains(q) ||
-                                  (f.headName != null && f.headName!.toLowerCase().contains(q)) ||
-                                  (f.headNameGuj != null && f.headNameGuj!.toLowerCase().contains(q)) ||
-                                  f.cityGuj.toLowerCase().contains(q) ||
-                                  f.cityEng.toLowerCase().contains(q) ||
-                                  (f.mosal != null && f.mosal!.toLowerCase().contains(q)) ||
-                                  (f.nativePlace != null && f.nativePlace!.toLowerCase().contains(q)) ||
-                                  (f.fatherName != null && f.fatherName!.toLowerCase().contains(q)) ||
-                                  (f.district != null && f.district!.toLowerCase().contains(q));
-                            }).toList();
+                            final filtered = _filterFamilies(families);
 
                             if (filtered.isEmpty) {
                               return Center(

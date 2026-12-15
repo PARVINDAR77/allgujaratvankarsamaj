@@ -79,11 +79,13 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
   int? _minAge;
   int? _maxAge;
   String? _district;
+  String? _taluka;
   String? _pargana;
   String? _education;
   String? _religion;
   String? _annualIncome;
   String? _motherTongue;
+  String? _bloodGroup;
   bool? _isAbroad;
   String? _pwbdCategory;
   String? _occupationCategory;
@@ -109,11 +111,13 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
     int? maxAge,
     String? districtId,
     String? district,
+    String? taluka,
     String? pargana,
     String? education,
     String? religion,
     String? annualIncome,
     String? motherTongue,
+    String? bloodGroup,
     bool? isAbroad,
     String? pwbdCategory,
     String? occupationCategory,
@@ -126,11 +130,13 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
     _minAge = minAge;
     _maxAge = maxAge;
     _district = (district != null && district.isNotEmpty) ? district : districtId;
+    _taluka = taluka;
     _pargana = pargana;
     _education = education;
     _religion = religion;
     _annualIncome = annualIncome;
     _motherTongue = motherTongue;
+    _bloodGroup = bloodGroup;
     _isAbroad = isAbroad;
     _pwbdCategory = pwbdCategory;
     _occupationCategory = occupationCategory;
@@ -182,11 +188,13 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
         minAge: _minAge,
         maxAge: _maxAge,
         district: _district,
+        taluka: _taluka,
         pargana: _pargana,
         education: _education,
         religion: _religion,
         annualIncome: _annualIncome,
         motherTongue: _motherTongue,
+        bloodGroup: _bloodGroup,
         isAbroad: _isAbroad,
         pwbdCategory: _pwbdCategory,
         occupationCategory: _occupationCategory,
@@ -236,11 +244,13 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
         minAge: _minAge,
         maxAge: _maxAge,
         district: _district,
+        taluka: _taluka,
         pargana: _pargana,
         education: _education,
         religion: _religion,
         annualIncome: _annualIncome,
         motherTongue: _motherTongue,
+        bloodGroup: _bloodGroup,
         isAbroad: _isAbroad,
         pwbdCategory: _pwbdCategory,
         occupationCategory: _occupationCategory,
@@ -299,12 +309,37 @@ final candidateProfileByIdProvider = FutureProvider.family<ProfileModel, String>
 final privateProfilesProvider = FutureProvider<List<ProfileModel>>((ref) async {
   final repository = ref.watch(profileRepositoryProvider);
   try {
-    final result = await repository.getProfiles(
+    final firstPage = await repository.getProfiles(
       page: 1,
       limit: 100,
-      occupationCategory: 'Private',
+      occupationCategory: 'PRIVATE_BUSINESS',
     );
-    return result.profiles;
+    final allProfiles = List<ProfileModel>.from(firstPage.profiles);
+    final totalPages = firstPage.meta.totalPages.clamp(1, 10);
+    if (totalPages > 1) {
+      final remaining = await Future.wait(
+        List.generate(
+          totalPages - 1,
+          (i) => repository
+              .getProfiles(
+                page: i + 2,
+                limit: 100,
+                occupationCategory: 'PRIVATE_BUSINESS',
+              )
+              .then((res) => res.profiles)
+              .catchError((_) => <ProfileModel>[]),
+        ),
+      );
+      final seenIds = allProfiles.map((p) => p.id).toSet();
+      for (final pageList in remaining) {
+        for (final profile in pageList) {
+          if (seenIds.add(profile.id)) {
+            allProfiles.add(profile);
+          }
+        }
+      }
+    }
+    return allProfiles;
   } catch (_) {
     return [];
   }

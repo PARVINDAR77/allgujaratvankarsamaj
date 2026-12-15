@@ -14,6 +14,7 @@ exports.GovernmentEmployeesService = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
 const client_1 = require("@prisma/client");
+const normalize_profile_helper_1 = require("../profiles/dto/normalize-profile.helper");
 let GovernmentEmployeesService = GovernmentEmployeesService_1 = class GovernmentEmployeesService {
     constructor(prisma) {
         this.prisma = prisma;
@@ -724,6 +725,7 @@ let GovernmentEmployeesService = GovernmentEmployeesService_1 = class Government
                     select: { name: true, gujaratiName: true },
                 }).catch(() => null);
                 const deptName = dept?.name || "";
+                const deptGuj = dept?.gujaratiName || "";
                 const isEducation = deptName.toLowerCase().includes("education");
                 const isPolice = deptName.toLowerCase().includes("police");
                 whereCondition.AND = whereCondition.AND || [];
@@ -734,6 +736,10 @@ let GovernmentEmployeesService = GovernmentEmployeesService_1 = class Government
                             { department: { name: { contains: deptName } } },
                             { profile: { organizationName: { contains: deptName } } },
                             { profile: { occupation: { contains: deptName } } },
+                        ] : []),
+                        ...(deptGuj ? [
+                            { department: { gujaratiName: { contains: deptGuj } } },
+                            { profile: { organizationName: { contains: deptGuj } } },
                         ] : []),
                         ...(isEducation ? [
                             { designation: { name: { contains: "Teacher" } } },
@@ -756,6 +762,7 @@ let GovernmentEmployeesService = GovernmentEmployeesService_1 = class Government
                     select: { name: true, gujaratiName: true },
                 }).catch(() => null);
                 const desigName = desig?.name || "";
+                const desigGuj = desig?.gujaratiName || "";
                 whereCondition.AND = whereCondition.AND || [];
                 whereCondition.AND.push({
                     OR: [
@@ -763,6 +770,10 @@ let GovernmentEmployeesService = GovernmentEmployeesService_1 = class Government
                         ...(desigName ? [
                             { designation: { name: { contains: desigName } } },
                             { profile: { designation: { contains: desigName } } },
+                        ] : []),
+                        ...(desigGuj ? [
+                            { designation: { gujaratiName: { contains: desigGuj } } },
+                            { profile: { designation: { contains: desigGuj } } },
                         ] : []),
                     ],
                 });
@@ -790,40 +801,70 @@ let GovernmentEmployeesService = GovernmentEmployeesService_1 = class Government
                     });
                 }
             }
-            const rawGender = query.gender || "";
-            if (rawGender && rawGender.toUpperCase() !== "ALL" && rawGender.trim() !== "") {
+            const normalizedGender = (0, normalize_profile_helper_1.normalizeGender)(query.gender);
+            if (normalizedGender) {
                 whereCondition.AND = whereCondition.AND || [];
                 whereCondition.AND.push({
-                    profile: { gender: rawGender.toUpperCase() },
+                    profile: { gender: normalizedGender },
                 });
             }
+            const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
             if (query.districtId && query.districtId !== "ALL" && query.districtId.trim() !== "") {
                 const distTerm = query.districtId.trim();
-                whereCondition.AND = whereCondition.AND || [];
-                whereCondition.AND.push({
-                    OR: [
-                        { officeLocation: { contains: distTerm } },
-                        { profile: { state: { contains: distTerm } } },
-                        { profile: { city: { contains: distTerm } } },
-                        { profile: { nativePlace: { contains: distTerm } } },
-                        { profile: { districtId: distTerm } },
-                        { profile: { district: { name: { contains: distTerm } } } },
-                        { profile: { district: { gujaratiName: { contains: distTerm } } } },
-                    ],
-                });
+                const distOr = [];
+                if (uuidRegex.test(distTerm)) {
+                    distOr.push({ profile: { districtId: distTerm } });
+                    const distRow = await this.prisma.district?.findFirst?.({
+                        where: { id: distTerm },
+                        select: { name: true, gujaratiName: true },
+                    }).catch(() => null);
+                    const aliases = distRow
+                        ? (0, normalize_profile_helper_1.expandDistrictAliases)(distRow.name)
+                        : [];
+                    if (distRow?.gujaratiName)
+                        aliases.push(distRow.gujaratiName);
+                    for (const alias of new Set(aliases)) {
+                        distOr.push({ officeLocation: { contains: alias } });
+                        distOr.push({ profile: { state: { contains: alias } } });
+                        distOr.push({ profile: { city: { contains: alias } } });
+                        distOr.push({ profile: { nativePlace: { contains: alias } } });
+                        distOr.push({ profile: { district: { name: { contains: alias } } } });
+                        distOr.push({ profile: { district: { gujaratiName: { contains: alias } } } });
+                    }
+                }
+                else {
+                    const aliases = (0, normalize_profile_helper_1.expandDistrictAliases)(distTerm);
+                    const effectiveTerms = aliases.length > 0 ? aliases : [distTerm];
+                    for (const alias of effectiveTerms) {
+                        distOr.push({ officeLocation: { contains: alias } });
+                        distOr.push({ profile: { state: { contains: alias } } });
+                        distOr.push({ profile: { city: { contains: alias } } });
+                        distOr.push({ profile: { nativePlace: { contains: alias } } });
+                        distOr.push({ profile: { districtId: alias } });
+                        distOr.push({ profile: { district: { name: { contains: alias } } } });
+                        distOr.push({ profile: { district: { gujaratiName: { contains: alias } } } });
+                    }
+                }
+                if (distOr.length > 0) {
+                    whereCondition.AND = whereCondition.AND || [];
+                    whereCondition.AND.push({ OR: distOr });
+                }
             }
             if (query.talukaId && query.talukaId !== "ALL" && query.talukaId.trim() !== "") {
-                const talTerm = query.talukaId.trim();
-                whereCondition.AND = whereCondition.AND || [];
-                whereCondition.AND.push({
-                    OR: [
-                        { officeLocation: { contains: talTerm } },
-                        { profile: { city: { contains: talTerm } } },
-                        { profile: { talukaId: talTerm } },
-                        { profile: { taluka: { name: { contains: talTerm } } } },
-                        { profile: { taluka: { gujaratiName: { contains: talTerm } } } },
-                    ],
-                });
+                const rawTal = query.talukaId.trim();
+                const talTerm = rawTal.replace(/\s*\([^)]*\)/g, "").trim();
+                if (talTerm && talTerm.toLowerCase() !== "all") {
+                    whereCondition.AND = whereCondition.AND || [];
+                    whereCondition.AND.push({
+                        OR: [
+                            { officeLocation: { contains: talTerm } },
+                            { profile: { city: { contains: talTerm } } },
+                            { profile: { talukaId: rawTal } },
+                            { profile: { taluka: { name: { contains: talTerm } } } },
+                            { profile: { taluka: { gujaratiName: { contains: talTerm } } } },
+                        ],
+                    });
+                }
             }
             if (query.stateId && query.stateId !== "ALL" && query.stateId.trim() !== "") {
                 whereCondition.AND = whereCondition.AND || [];
@@ -831,11 +872,11 @@ let GovernmentEmployeesService = GovernmentEmployeesService_1 = class Government
                     profile: { stateId: query.stateId },
                 });
             }
-            const rawMarital = query.maritalStatus || "";
-            if (rawMarital && rawMarital.toUpperCase() !== "ALL" && rawMarital.trim() !== "") {
+            const normalizedMarital = (0, normalize_profile_helper_1.normalizeMaritalStatus)(query.maritalStatus);
+            if (normalizedMarital) {
                 whereCondition.AND = whereCondition.AND || [];
                 whereCondition.AND.push({
-                    profile: { maritalStatus: query.maritalStatus },
+                    profile: { maritalStatus: normalizedMarital },
                 });
             }
             const [items, total] = await Promise.all([
@@ -861,15 +902,18 @@ let GovernmentEmployeesService = GovernmentEmployeesService_1 = class Government
                 this.prisma.governmentEmployment.count({ where: whereCondition }),
             ]);
             const validItems = items.filter((item) => !this.isNonGovtProfile(item));
+            const droppedOnPage = items.length - validItems.length;
+            const adjustedTotal = Math.max(validItems.length, total - droppedOnPage);
+            const totalPages = adjustedTotal === 0 ? 1 : Math.ceil(adjustedTotal / limit);
             const formattedItems = validItems.map((item) => this.transformToPublicDto(item));
             return {
                 data: formattedItems,
                 meta: {
                     page,
                     limit,
-                    total: validItems.length < items.length ? validItems.length : total,
-                    totalPages: Math.ceil(total / limit) || 1,
-                    hasNextPage: page < Math.ceil(total / limit),
+                    total: adjustedTotal,
+                    totalPages,
+                    hasNextPage: page < totalPages,
                     hasPreviousPage: page > 1,
                 },
             };

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -13,7 +14,7 @@ import { JwtService } from "@nestjs/jwt";
 import * as bcrypt from "bcrypt";
 import * as fs from "fs";
 import * as path from "path";
-import { ProfileStatus } from "@prisma/client";
+import { ProfileStatus, Role, Status } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { UsersService } from "../users/users.service";
 import { OtpService } from "../otp/otp.service";
@@ -474,8 +475,14 @@ export class AuthService {
       hasProfile,
     };
 
-    const expiresIn = this.configService.get<string>("JWT_EXPIRES_IN", "1d");
-    const accessToken = this.jwtService.sign(payload);
+    const isMobileUserSession =
+      dto.clientPlatform === "mobile" && user.role === Role.USER;
+    const expiresIn = isMobileUserSession
+      ? this.configService.get<string>("JWT_MOBILE_EXPIRES_IN", "365d")
+      : this.configService.get<string>("JWT_EXPIRES_IN", "1d");
+    const accessToken = isMobileUserSession
+      ? this.jwtService.sign(payload, { expiresIn })
+      : this.jwtService.sign(payload);
 
     const { passwordHash: _, ...safeUser } = user;
 
@@ -487,6 +494,81 @@ export class AuthService {
         isVerified,
         hasProfile,
         profileStatus: profile?.status ?? (hasProfile ? "PENDING" : "NOT_CREATED"),
+      },
+      tokenType: "Bearer",
+      expiresIn,
+    };
+  }
+
+  async refreshMobileSession(userId: string) {
+    const user = await this.usersService.findById(userId);
+    if (!user) {
+      throw new UnauthorizedException("User not found");
+    }
+    if (user.status !== Status.ACTIVE) {
+      throw new UnauthorizedException("Your account is not active.");
+    }
+    if (user.role !== Role.USER) {
+      throw new ForbiddenException(
+        "Long-lived mobile sessions are only available for member accounts.",
+      );
+    }
+
+    const profile = await this.prisma.matrimonialProfile.findUnique({
+      where: { userId: user.id },
+    });
+
+    const isStub =
+      profile &&
+      profile.firstName === "User" &&
+      profile.lastName === "Member" &&
+      !profile.religion &&
+      !profile.education &&
+      !profile.caste;
+
+    const hasProfile = profile !== null && !isStub;
+
+    const isVerified =
+      hasProfile &&
+      profile?.isVerified === true &&
+      profile?.status === ProfileStatus.APPROVED;
+
+    let parsedPermissions: string[] = [];
+    try {
+      if ((user as any).permissions) {
+        parsedPermissions =
+          typeof (user as any).permissions === "string"
+            ? JSON.parse((user as any).permissions)
+            : (user as any).permissions;
+      }
+    } catch (_) {}
+
+    const payload = {
+      sub: user.id,
+      email: user.email,
+      role: user.role,
+      permissions: parsedPermissions,
+      isVerified,
+      hasProfile,
+    };
+
+    const expiresIn = this.configService.get<string>(
+      "JWT_MOBILE_EXPIRES_IN",
+      "365d",
+    );
+    const accessToken = this.jwtService.sign(payload, { expiresIn });
+
+    const { passwordHash: _, ...safeUser } = user;
+
+    return {
+      accessToken,
+      user: {
+        ...safeUser,
+        permissions: parsedPermissions,
+        isVerified,
+        hasProfile,
+        profileStatus:
+          profile?.status ?? (hasProfile ? "PENDING" : "NOT_CREATED"),
       },
       tokenType: "Bearer",
       expiresIn,

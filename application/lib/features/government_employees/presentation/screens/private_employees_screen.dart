@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../profile/providers/profile_provider.dart';
 import '../../../../shared/constants/app_data.dart';
 import '../../../../shared/models/profile_model.dart';
+import '../../../../shared/utils/location_filter_helper.dart';
 import '../../../../shared/widgets/community_pagination_bar.dart';
 import '../../../home/presentation/widgets/web_home_header.dart';
 
@@ -615,55 +616,60 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
 
   List<Map<String, dynamic>> get _filteredData {
     return _allData.where((item) {
-      if (_sector != 'All' && 
-          item['dept'].toString().toLowerCase() != _sector.toLowerCase() &&
-          !item['dept'].toString().toLowerCase().contains(_sector.toLowerCase())) {
-        return false;
+      if (_sector != 'All') {
+        final targetSector = LocationFilterHelper.stripParentheses(_sector).toLowerCase();
+        final itemDept = (item['dept'] ?? '').toString().toLowerCase();
+        if (itemDept != _sector.toLowerCase() &&
+            !itemDept.contains(_sector.toLowerCase()) &&
+            (targetSector.isEmpty || !itemDept.contains(targetSector))) {
+          return false;
+        }
       }
-      if (_post != 'All' && 
-          item['post'].toString().toLowerCase() != _post.toLowerCase() &&
-          !item['post'].toString().toLowerCase().contains(_post.toLowerCase())) {
-        return false;
+      if (_post != 'All') {
+        final targetPost = LocationFilterHelper.stripParentheses(_post).toLowerCase();
+        final itemPost = (item['post'] ?? '').toString().toLowerCase();
+        if (itemPost != _post.toLowerCase() &&
+            !itemPost.contains(_post.toLowerCase()) &&
+            (targetPost.isEmpty || !itemPost.contains(targetPost))) {
+          return false;
+        }
       }
-      if (_district != 'All' && 
-          item['district'].toString().toLowerCase() != _district.toLowerCase() &&
-          !item['district'].toString().toLowerCase().contains(_district.toLowerCase())) {
-        return false;
+      if (_district != 'All') {
+        final matched = LocationFilterHelper.matchesLocation(_district, [
+          item['district']?.toString(),
+          item['taluka']?.toString(),
+          item['address']?.toString(),
+          item['nativePlace']?.toString(),
+        ]);
+        if (!matched) return false;
       }
-      if (_taluka != 'All' && 
-          item['taluka'].toString().toLowerCase() != _taluka.toLowerCase() &&
-          !item['taluka'].toString().toLowerCase().contains(_taluka.toLowerCase())) {
-        return false;
+      if (_taluka != 'All') {
+        final matched = LocationFilterHelper.matchesLocation(_taluka, [
+          item['taluka']?.toString(),
+          item['district']?.toString(),
+          item['address']?.toString(),
+          item['nativePlace']?.toString(),
+        ]);
+        if (!matched) return false;
       }
       if (_searchController.text.trim().isNotEmpty) {
-        final q = _searchController.text.trim().toLowerCase();
-        final tokens = q.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
-        final name = (item['name'] ?? '').toString().toLowerCase();
-        final id = (item['id'] ?? '').toString().toLowerCase();
-        final dept = (item['dept'] ?? '').toString().toLowerCase();
-        final post = (item['post'] ?? '').toString().toLowerCase();
-        final company = (item['company'] ?? '').toString().toLowerCase();
-        final dist = (item['district'] ?? '').toString().toLowerCase();
-        final tal = (item['taluka'] ?? '').toString().toLowerCase();
-        final about = (item['about'] ?? '').toString().toLowerCase();
-        final native = (item['nativePlace'] ?? '').toString().toLowerCase();
-        final pargana = (item['pargana'] ?? '').toString().toLowerCase();
-        final phone = (item['phone'] ?? '').toString().toLowerCase();
-        final edu = (item['education'] ?? '').toString().toLowerCase();
-        
-        final matches = tokens.every((token) =>
-            name.contains(token) ||
-            id.contains(token) ||
-            dept.contains(token) ||
-            post.contains(token) ||
-            company.contains(token) ||
-            dist.contains(token) ||
-            tal.contains(token) ||
-            about.contains(token) ||
-            native.contains(token) ||
-            pargana.contains(token) ||
-            phone.contains(token) ||
-            edu.contains(token));
+        final matches = LocationFilterHelper.matchesSearchQuery(
+          _searchController.text,
+          [
+            item['name']?.toString(),
+            item['id']?.toString(),
+            item['dept']?.toString(),
+            item['post']?.toString(),
+            item['company']?.toString(),
+            item['district']?.toString(),
+            item['taluka']?.toString(),
+            item['about']?.toString(),
+            item['nativePlace']?.toString(),
+            item['pargana']?.toString(),
+            item['phone']?.toString(),
+            item['education']?.toString(),
+          ],
+        );
         if (!matches) return false;
       }
       return true;
@@ -676,6 +682,7 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
       _post = 'All';
       _district = 'All';
       _taluka = 'All';
+      _currentPage = 1;
       _searchController.clear();
     });
   }
@@ -1401,13 +1408,20 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
                       _buildFiltersSection(isDesktop),
                       // Table Section
                       _buildTableSection(isDesktop),
-                      CommunityPaginationBar(
-                        currentPage: _currentPage,
-                        totalPages: (_filteredData.length / 15).ceil().clamp(1, 99999),
-                        totalItems: _filteredData.length,
-                        pageSize: 15,
-                        onPageChanged: (newPage) {
-                          setState(() => _currentPage = newPage);
+                      Builder(
+                        builder: (context) {
+                          final filteredLen = _filteredData.length;
+                          final totalPages = (filteredLen / 15).ceil().clamp(1, 99999);
+                          final safePage = _currentPage.clamp(1, totalPages);
+                          return CommunityPaginationBar(
+                            currentPage: safePage,
+                            totalPages: totalPages,
+                            totalItems: filteredLen,
+                            pageSize: 15,
+                            onPageChanged: (newPage) {
+                              setState(() => _currentPage = newPage);
+                            },
+                          );
                         },
                       ),
                     ],
@@ -1520,18 +1534,19 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
           if (isDesktop)
             Row(
               children: [
-                Expanded(child: _buildDropdown('Sector (ક્ષેત્ર / વેપાર)', _sector, _sectors, (v) => setState(() => _sector = v!))),
+                Expanded(child: _buildDropdown('Sector (ક્ષેત્ર / વેપાર)', _sector, _sectors, (v) => setState(() { _sector = v!; _currentPage = 1; }))),
                 const SizedBox(width: 10),
-                Expanded(child: _buildDropdown('Role (હોદ્દો / પદ)', _post, _posts, (v) => setState(() => _post = v!))),
+                Expanded(child: _buildDropdown('Role (હોદ્દો / પદ)', _post, _posts, (v) => setState(() { _post = v!; _currentPage = 1; }))),
                 const SizedBox(width: 10),
                 Expanded(child: _buildDropdown('District (જિલ્લો)', _district, _districts, (v) {
                   setState(() {
                     _district = v!;
                     _taluka = 'All';
+                    _currentPage = 1;
                   });
                 })),
                 const SizedBox(width: 10),
-                Expanded(child: _buildDropdown('Taluka (તાલુકો)', _taluka, _talukas, (v) => setState(() => _taluka = v!))),
+                Expanded(child: _buildDropdown('Taluka (તાલુકો)', _taluka, _talukas, (v) => setState(() { _taluka = v!; _currentPage = 1; }))),
               ],
             )
           else
@@ -1539,9 +1554,9 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
               children: [
                 Row(
                   children: [
-                    Expanded(child: _buildDropdown('Sector (ક્ષેત્ર)', _sector, _sectors, (v) => setState(() => _sector = v!))),
+                    Expanded(child: _buildDropdown('Sector (ક્ષેત્ર)', _sector, _sectors, (v) => setState(() { _sector = v!; _currentPage = 1; }))),
                     const SizedBox(width: 8),
-                    Expanded(child: _buildDropdown('Role (હોદ્દો)', _post, _posts, (v) => setState(() => _post = v!))),
+                    Expanded(child: _buildDropdown('Role (હોદ્દો)', _post, _posts, (v) => setState(() { _post = v!; _currentPage = 1; }))),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -1551,10 +1566,11 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
                       setState(() {
                         _district = v!;
                         _taluka = 'All';
+                        _currentPage = 1;
                       });
                     })),
                     const SizedBox(width: 8),
-                    Expanded(child: _buildDropdown('Taluka (તાલુકો)', _taluka, _talukas, (v) => setState(() => _taluka = v!))),
+                    Expanded(child: _buildDropdown('Taluka (તાલુકો)', _taluka, _talukas, (v) => setState(() { _taluka = v!; _currentPage = 1; }))),
                   ],
                 ),
               ],
@@ -1569,7 +1585,7 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
                     height: 42,
                     child: TextField(
                       controller: _searchController,
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) => setState(() => _currentPage = 1),
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search, color: Color(0xFFA4143D), size: 20),
                         suffixIcon: _searchController.text.isNotEmpty
@@ -1577,7 +1593,7 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
                                 icon: const Icon(Icons.clear, size: 16, color: Color(0xFF9CA3AF)),
                                 onPressed: () {
                                   _searchController.clear();
-                                  setState(() {});
+                                  setState(() => _currentPage = 1);
                                 },
                               )
                             : null,
@@ -1606,7 +1622,7 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
                 SizedBox(
                   height: 42,
                   child: ElevatedButton.icon(
-                    onPressed: () => setState(() {}),
+                    onPressed: () => setState(() => _currentPage = 1),
                     icon: const Icon(Icons.search, size: 16),
                     label: const Text('Search (શોધો)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                     style: ElevatedButton.styleFrom(
@@ -1642,7 +1658,7 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
                   height: 42,
                   child: TextField(
                     controller: _searchController,
-                    onChanged: (_) => setState(() {}),
+                    onChanged: (_) => setState(() => _currentPage = 1),
                     decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.search, color: Color(0xFFA4143D), size: 20),
                       suffixIcon: _searchController.text.isNotEmpty
@@ -1650,7 +1666,7 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
                               icon: const Icon(Icons.clear, size: 16, color: Color(0xFF9CA3AF)),
                               onPressed: () {
                                 _searchController.clear();
-                                setState(() {});
+                                setState(() => _currentPage = 1);
                               },
                             )
                           : null,
@@ -1681,7 +1697,7 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
                       child: SizedBox(
                         height: 42,
                         child: ElevatedButton.icon(
-                          onPressed: () => setState(() {}),
+                          onPressed: () => setState(() => _currentPage = 1),
                           icon: const Icon(Icons.search, size: 16),
                           label: const Text('Search (શોધો)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                           style: ElevatedButton.styleFrom(
@@ -1835,7 +1851,9 @@ class _PrivateEmployeesScreenState extends ConsumerState<PrivateEmployeesScreen>
                 else ...[
                   ...() {
                     final allItems = _filteredData;
-                    final startIndex = (_currentPage - 1) * 15;
+                    final totalPages = (allItems.length / 15).ceil().clamp(1, 99999);
+                    final safePage = _currentPage.clamp(1, totalPages);
+                    final startIndex = (safePage - 1) * 15;
                     final paged = allItems.skip(startIndex).take(15).toList();
                     return paged.asMap().entries.map((entry) {
                       final idx = startIndex + entry.key;

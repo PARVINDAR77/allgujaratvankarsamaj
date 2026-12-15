@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
 import {
   IsEmail,
+  IsIn,
   IsOptional,
   IsString,
   Matches,
@@ -29,4 +30,13 @@ export class LoginDto {
   @IsNotEmpty({ message: "Password is required" })
   @MinLength(6, { message: "Password must be at least 6 characters" })
   password: string;
+
+  @ApiPropertyOptional({
+    description: "Client platform ('mobile' for long-lived mobile app session, 'web' for standard web session)",
+    enum: ["mobile", "web"],
+    example: "mobile",
+  })
+  @IsOptional()
+  @IsIn(["mobile", "web"])
+  clientPlatform?: "mobile" | "web";
 }

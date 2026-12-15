@@ -57,7 +57,10 @@ class _UniversalListingScreenState extends ConsumerState<UniversalListingScreen>
     
     _debounceTimer = Timer(const Duration(milliseconds: 500), () {
       final currentQuery = ref.read(universalListingProvider(widget.initialQuery)).query;
-      final newQuery = currentQuery.copyWith(search: value.isNotEmpty ? value : null);
+      final trimmed = value.trim();
+      final newQuery = trimmed.isNotEmpty
+          ? currentQuery.copyWith(search: trimmed)
+          : currentQuery.copyWith(clearSearch: true);
       ref.read(universalListingProvider(widget.initialQuery).notifier).updateQuery(newQuery);
     });
   }
@@ -154,13 +157,15 @@ class _UniversalListingScreenState extends ConsumerState<UniversalListingScreen>
 
   Widget _buildContent(UniversalListingState state) {
     final targetGender = ProfileModel.normalizeGenderToApi(state.query.gender);
-    final isExplicitMarried = state.query.maritalStatus == 'MARRIED';
+    final queryStatus = state.query.status;
+    final isExplicitMarried = queryStatus == 'MARRIED';
     final displayedProfiles = state.profiles.where((p) {
       if (isExplicitMarried) {
         if (!p.isMarried) return false;
-      } else if (state.query.maritalStatus != null && state.query.maritalStatus!.isNotEmpty && state.query.maritalStatus != 'ALL') {
+      } else if (queryStatus != null &&
+          ['NEVER_MARRIED', 'DIVORCED', 'WIDOWED', 'SEPARATED'].contains(queryStatus)) {
         final norm = ProfileModel.normalizeMaritalStatusToApi(p.maritalStatus);
-        if (norm != state.query.maritalStatus) return false;
+        if (norm != queryStatus) return false;
       } else if (p.isMarried) {
         return false;
       }

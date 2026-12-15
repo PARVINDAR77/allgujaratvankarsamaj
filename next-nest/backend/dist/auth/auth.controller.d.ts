@@ -88,6 +88,28 @@ export declare class AuthController {
         tokenType: string;
         expiresIn: string;
     }>;
+    refreshMobileSession(req: any): Promise<{
+        accessToken: string;
+        user: {
+            permissions: string[];
+            isVerified: boolean;
+            hasProfile: boolean;
+            profileStatus: string;
+            status: import(".prisma/client").$Enums.Status;
+            name: string | null;
+            gender: import(".prisma/client").$Enums.Gender | null;
+            id: string;
+            isPhoneVerified: boolean;
+            isEmailVerified: boolean;
+            createdAt: Date;
+            updatedAt: Date;
+            email: string | null;
+            phone: string | null;
+            role: import(".prisma/client").$Enums.Role;
+        };
+        tokenType: string;
+        expiresIn: string;
+    }>;
     logout(res: Response): Promise<{
         message: string;
     }>;

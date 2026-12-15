@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../shared/utils/location_filter_helper.dart';
 import '../../data/statistics_api.dart';
 import '../providers/view_badge.dart';
 import '../providers/views_provider.dart';
@@ -996,11 +997,16 @@ class _BirthdaysScreenState extends ConsumerState<BirthdaysScreen> {
 
   List<dynamic> _filterBirthdays(List<dynamic> list) {
     if (_searchQuery.trim().isEmpty) return list;
-    final q = _searchQuery.toLowerCase();
     return list.where((bday) {
-      final name = '${bday['firstName'] ?? ''} ${bday['lastName'] ?? ''}'.toLowerCase();
-      final city = (bday['city'] ?? '').toString().toLowerCase();
-      return name.contains(q) || city.contains(q);
+      return LocationFilterHelper.matchesSearchQuery(_searchQuery, [
+        bday['firstName']?.toString(),
+        bday['lastName']?.toString(),
+        bday['city']?.toString(),
+        bday['state']?.toString(),
+        bday['district']?.toString(),
+        bday['nativePlace']?.toString(),
+        bday['pargana']?.toString(),
+      ]);
     }).toList();
   }
 

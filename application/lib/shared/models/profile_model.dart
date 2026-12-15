@@ -314,14 +314,18 @@ class ProfileModel {
     final u = s.toUpperCase();
     if (s.isEmpty) return 'Never Married (અપરિણીત)';
 
-    if (u.contains('DIVORCED') || (s.contains('છૂટાછેડા') && !s.contains('રાહમાં'))) {
+    // Check Awaiting Divorce / Separated BEFORE Divorced
+    if (u.contains('SEPARATED') ||
+        u.contains('AWAITING') ||
+        s.contains('રાહમાં') ||
+        s.contains('પ્રક્રિયા')) {
+      return 'Awaiting Divorce (છૂટાછેડાની રાહમાં)';
+    }
+    if (u.contains('DIVORCED') || s.contains('છૂટાછેડા')) {
       return 'Divorced (છૂટાછેડા લીધેલ)';
     }
     if (u.contains('WIDOW') || s.contains('વિધવા') || s.contains('વિધુર')) {
       return 'Widowed (વિધવા / વિધુર)';
-    }
-    if (u.contains('SEPARATED') || u.contains('AWAITING') || s.contains('રાહમાં')) {
-      return 'Awaiting Divorce (છૂટાછેડાની રાહમાં)';
     }
     if ((u.contains('MARRIED') && !u.contains('NEVER') && !u.contains('UNMARRIED')) ||
         (s.contains('પરિણીત') && !s.contains('અપરિણીત')) ||
@@ -337,14 +341,18 @@ class ProfileModel {
     final u = s.toUpperCase();
     if (s.isEmpty) return 'NEVER_MARRIED';
 
-    if (u.contains('DIVORCED') || (s.contains('છૂટાછેડા') && !s.contains('રાહમાં'))) {
+    // Check Awaiting Divorce / Separated BEFORE Divorced
+    if (u.contains('SEPARATED') ||
+        u.contains('AWAITING') ||
+        s.contains('રાહમાં') ||
+        s.contains('પ્રક્રિયા')) {
+      return 'SEPARATED';
+    }
+    if (u.contains('DIVORCED') || s.contains('છૂટાછેડા')) {
       return 'DIVORCED';
     }
     if (u.contains('WIDOW') || s.contains('વિધવા') || s.contains('વિધુર')) {
       return 'WIDOWED';
-    }
-    if (u.contains('SEPARATED') || u.contains('AWAITING') || s.contains('રાહમાં')) {
-      return 'SEPARATED';
     }
     if ((u.contains('MARRIED') && !u.contains('NEVER') && !u.contains('UNMARRIED')) ||
         (s.contains('પરિણીત') && !s.contains('અપરિણીત')) ||

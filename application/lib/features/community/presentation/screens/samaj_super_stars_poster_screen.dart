@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../shared/utils/location_filter_helper.dart';
 import '../../providers/samaj_super_stars_provider.dart';
 import '../../../home/presentation/providers/view_badge.dart';
 import '../../../home/presentation/providers/views_provider.dart';
@@ -1138,26 +1139,62 @@ class _SamajSuperStarsPosterScreenState extends ConsumerState<SamajSuperStarsPos
       // 1. Category Filter
       if (_selectedCategory != 'ALL') {
         final text = '${star.name} ${star.gujaratiName ?? ''} ${star.designation ?? ''} ${star.description ?? ''}'.toLowerCase();
-        if (_selectedCategory == 'CIVIL' && !text.contains('gpsc') && !text.contains('upsc') && !text.contains('કલેક્ટર') && !text.contains('સરકારી') && !text.contains('સેવા')) {
+        if (_selectedCategory == 'CIVIL' &&
+            !text.contains('gpsc') &&
+            !text.contains('upsc') &&
+            !text.contains('ias') &&
+            !text.contains('ips') &&
+            !text.contains('civil') &&
+            !text.contains('કલેક્ટર') &&
+            !text.contains('સરકારી') &&
+            !text.contains('સેવા')) {
           return false;
         }
-        if (_selectedCategory == 'ACADEMICS' && !text.contains('gold') && !text.contains('medalist') && !text.contains('શૈક્ષણિક') && !text.contains('ડો.') && !text.contains('m.d.')) {
+        if (_selectedCategory == 'ACADEMICS' &&
+            !text.contains('gold') &&
+            !text.contains('medalist') &&
+            !text.contains('academic') &&
+            !text.contains('education') &&
+            !text.contains('doctor') &&
+            !text.contains('professor') &&
+            !text.contains('શૈક્ષણિક') &&
+            !text.contains('શિક્ષણ') &&
+            !text.contains('ડો.') &&
+            !text.contains('m.d.')) {
           return false;
         }
-        if (_selectedCategory == 'SPORTS' && !text.contains('sports') && !text.contains('athletics') && !text.contains('રમતગમત') && !text.contains('champion')) {
+        if (_selectedCategory == 'SPORTS' &&
+            !text.contains('sports') &&
+            !text.contains('sport') &&
+            !text.contains('athletics') &&
+            !text.contains('રમતગમત') &&
+            !text.contains('champion') &&
+            !text.contains('medal')) {
           return false;
         }
-        if (_selectedCategory == 'BUSINESS' && !text.contains('tech') && !text.contains('founder') && !text.contains('ઉદ્યોગ') && !text.contains('architect') && !text.contains('સોફ્ટવેર')) {
+        if (_selectedCategory == 'BUSINESS' &&
+            !text.contains('tech') &&
+            !text.contains('founder') &&
+            !text.contains('business') &&
+            !text.contains('entrepreneur') &&
+            !text.contains('ceo') &&
+            !text.contains('ઉદ્યોગ') &&
+            !text.contains('વેપાર') &&
+            !text.contains('architect') &&
+            !text.contains('સોફ્ટવેર')) {
           return false;
         }
       }
 
-      // 2. Search Query Filter
-      if (_searchQuery.isNotEmpty) {
-        final combined = '${star.name} ${star.gujaratiName ?? ''} ${star.designation ?? ''} ${star.description ?? ''}'.toLowerCase();
-        if (!combined.contains(_searchQuery)) {
-          return false;
-        }
+      // 2. Search Query Filter (trimmed, case-insensitive, multi-token)
+      if (!LocationFilterHelper.matchesSearchQuery(_searchQuery, [
+        star.name,
+        star.gujaratiName,
+        star.designation,
+        star.description,
+        star.year,
+      ])) {
+        return false;
       }
 
       return true;

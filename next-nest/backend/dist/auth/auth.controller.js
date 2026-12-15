@@ -65,7 +65,17 @@ let AuthController = class AuthController {
         const clientIp = Array.isArray(rawIp)
             ? rawIp[0]
             : String(rawIp).split(",")[0].trim();
-        const authResult = await this.authService.login(dto, clientIp);
+        const headerPlatform = String(req?.headers?.["x-client-platform"] || "")
+            .trim()
+            .toLowerCase();
+        const effectiveDto = {
+            ...dto,
+            clientPlatform: dto.clientPlatform ||
+                (headerPlatform === "mobile" || headerPlatform === "web"
+                    ? headerPlatform
+                    : undefined),
+        };
+        const authResult = await this.authService.login(effectiveDto, clientIp);
         res.cookie("admin_token", authResult.accessToken, {
             httpOnly: true,
             secure: process.env.NODE_ENV === "production",
@@ -77,8 +87,12 @@ let AuthController = class AuthController {
             user: authResult.user,
             accessToken: authResult.accessToken,
             tokenType: "Bearer",
-            expiresIn: "1d",
+            expiresIn: authResult.expiresIn,
         };
+    }
+    async refreshMobileSession(req) {
+        const userId = req.user?.sub || req.user?.id;
+        return this.authService.refreshMobileSession(userId);
     }
     async logout(res) {
         res.clearCookie("admin_token");
@@ -219,6 +233,21 @@ __decorate([
     __metadata("design:paramtypes", [Object, login_dto_1.LoginDto, Object]),
     __metadata("design:returntype", Promise)
 ], AuthController.prototype, "login", null);
+__decorate([
+    (0, common_1.Post)("refresh-mobile"),
+    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
+    (0, common_1.HttpCode)(common_1.HttpStatus.OK),
+    (0, swagger_1.ApiBearerAuth)(),
+    (0, swagger_1.ApiOperation)({
+        summary: "Silently renew long-lived session token for mobile app users only",
+    }),
+    (0, swagger_1.ApiResponse)({ status: 200, description: "Mobile session token refreshed" }),
+    (0, swagger_1.ApiResponse)({ status: 401, description: "Unauthorized access" }),
+    __param(0, (0, common_1.Request)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", Promise)
+], AuthController.prototype, "refreshMobileSession", null);
 __decorate([
     (0, common_1.Post)("logout"),
     (0, common_1.HttpCode)(common_1.HttpStatus.OK),

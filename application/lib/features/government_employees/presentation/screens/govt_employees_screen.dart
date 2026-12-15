@@ -47,7 +47,8 @@ class _GovtEmployeesScreenState extends ConsumerState<GovtEmployeesScreen>
     _tabController = TabController(length: 3, vsync: this);
     _tabController!.addListener(() {
       if (!_tabController!.indexIsChanging) {
-        _resetFiltersAndReload();
+        // Preserve user's selected filters when switching All / State / Central tabs
+        _applyCurrentFilters();
       }
     });
     _scrollController.addListener(_onScroll);
@@ -130,10 +131,16 @@ class _GovtEmployeesScreenState extends ConsumerState<GovtEmployeesScreen>
     return false;
   }
 
-  List<GovtEmployeeModel> _filterGovtOnly(List<GovtEmployeeModel> items) {
+  List<GovtEmployeeModel> _filterGovtOnly(
+    List<GovtEmployeeModel> items, {
+    String? serverSearch,
+  }) {
     var list = items.where((emp) => !_isNonGovtEmployee(emp)).toList();
     final q = _searchController.text.trim().toLowerCase();
-    if (q.isNotEmpty) {
+    final srv = (serverSearch ?? '').trim().toLowerCase();
+    // Only apply client-side substring filtering while the user is actively typing
+    // (before the debounced server response returns) so server-matched results are never dropped.
+    if (q.isNotEmpty && q != srv) {
       final tokens = q.split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
       list = list.where((emp) {
         final name = emp.fullName.toLowerCase();
@@ -514,21 +521,48 @@ class _GovtEmployeesScreenState extends ConsumerState<GovtEmployeesScreen>
         child: Text('All Posts (બધા હોદ્દા)', overflow: TextOverflow.ellipsis),
       ),
     ];
+    final seenDesigIds = <String>{};
     if (_selectedDepartmentId != null) {
       final dept = departments.firstWhere((d) => d['id'].toString() == _selectedDepartmentId, orElse: () => {});
       if (dept.isNotEmpty && dept['designations'] != null) {
         final designations = (dept['designations'] as List).cast<Map<String, dynamic>>();
-        desigItems.addAll(designations.map((d) {
+        for (final d in designations) {
+          final id = d['id'].toString();
+          if (!seenDesigIds.add(id)) continue;
           final name = d['name']?.toString() ?? '';
           final guj = d['gujaratiName']?.toString() ?? '';
           final fullLabel = guj.isNotEmpty ? '$name ($guj)' : name;
-          return DropdownMenuItem<String?>(
-            value: d['id'].toString(),
+          desigItems.add(DropdownMenuItem<String?>(
+            value: id,
             child: Text(fullLabel, overflow: TextOverflow.ellipsis),
-          );
-        }));
+          ));
+        }
+      }
+    } else {
+      // Allow filtering directly by Designation even before picking a Department
+      for (final dept in departments) {
+        if (dept['designations'] is List) {
+          for (final raw in (dept['designations'] as List)) {
+            if (raw is! Map) continue;
+            final d = Map<String, dynamic>.from(raw);
+            final id = d['id']?.toString() ?? '';
+            if (id.isEmpty || !seenDesigIds.add(id)) continue;
+            final name = d['name']?.toString() ?? '';
+            final guj = d['gujaratiName']?.toString() ?? '';
+            final fullLabel = guj.isNotEmpty ? '$name ($guj)' : name;
+            desigItems.add(DropdownMenuItem<String?>(
+              value: id,
+              child: Text(fullLabel, overflow: TextOverflow.ellipsis),
+            ));
+          }
+        }
       }
     }
+
+    final validDepartmentValue =
+        deptItems.any((item) => item.value == _selectedDepartmentId) ? _selectedDepartmentId : null;
+    final validDesignationValue =
+        desigItems.any((item) => item.value == _selectedDesignationId) ? _selectedDesignationId : null;
 
     final masterData = ref.watch(masterDataProvider);
     final districtSource = (masterData.gujaratDistricts.keys.where((d) => d != 'Select District').length > 1)
@@ -554,8 +588,8 @@ class _GovtEmployeesScreenState extends ConsumerState<GovtEmployeesScreen>
 
     final List<DropdownMenuItem<String?>> genderItems = [
       const DropdownMenuItem<String?>(value: null, child: Text('All Genders (બધા)')),
-      const DropdownMenuItem<String?>(value: 'Male', child: Text('Male (પુરુષ)')),
-      const DropdownMenuItem<String?>(value: 'Female', child: Text('Female (સ્ત્રી)')),
+      const DropdownMenuItem<String?>(value: 'MALE', child: Text('Male (પુરુષ)')),
+      const DropdownMenuItem<String?>(value: 'FEMALE', child: Text('Female (સ્ત્રી)')),
     ];
 
     return Container(
@@ -580,14 +614,14 @@ class _GovtEmployeesScreenState extends ConsumerState<GovtEmployeesScreen>
             Row(
               children: [
                 Expanded(
-                  child: _buildDropdown('Department (વિભાગ)', _selectedDepartmentId, deptItems, (v) {
+                  child: _buildDropdown('Department (વિભાગ)', validDepartmentValue, deptItems, (v) {
                     setState(() { _selectedDepartmentId = v; _selectedDesignationId = null; });
                     _applyCurrentFilters();
                   }, prefixIcon: Icons.account_balance),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: _buildDropdown('Designation (હોદ્દો)', _selectedDesignationId, desigItems, (v) {
+                  child: _buildDropdown('Designation (હોદ્દો)', validDesignationValue, desigItems, (v) {
                     setState(() => _selectedDesignationId = v);
                     _applyCurrentFilters();
                   }, prefixIcon: Icons.badge),
@@ -611,12 +645,12 @@ class _GovtEmployeesScreenState extends ConsumerState<GovtEmployeesScreen>
           else
             Column(
               children: [
-                _buildDropdown('Department (વિભાગ)', _selectedDepartmentId, deptItems, (v) {
+                _buildDropdown('Department (વિભાગ)', validDepartmentValue, deptItems, (v) {
                   setState(() { _selectedDepartmentId = v; _selectedDesignationId = null; });
                   _applyCurrentFilters();
                 }, prefixIcon: Icons.account_balance),
                 const SizedBox(height: 8),
-                _buildDropdown('Designation (હોદ્દો)', _selectedDesignationId, desigItems, (v) {
+                _buildDropdown('Designation (હોદ્દો)', validDesignationValue, desigItems, (v) {
                   setState(() => _selectedDesignationId = v);
                   _applyCurrentFilters();
                 }, prefixIcon: Icons.badge),
@@ -789,10 +823,14 @@ class _GovtEmployeesScreenState extends ConsumerState<GovtEmployeesScreen>
               empState.status == GovtEmployeesStatus.loadingMore) ...[
             Builder(
               builder: (context) {
-                final validItems = _filterGovtOnly(empState.items);
-                final total = validItems.length < empState.items.length
-                    ? validItems.length
-                    : empState.meta.total;
+                final validItems = _filterGovtOnly(
+                  empState.items,
+                  serverSearch: empState.query.search,
+                );
+                final droppedOnPage = empState.items.length - validItems.length;
+                final total = empState.meta.total > 0
+                    ? (empState.meta.total - droppedOnPage).clamp(validItems.length, empState.meta.total)
+                    : validItems.length;
                 return Container(
                   margin: const EdgeInsets.only(top: 10),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -826,7 +864,10 @@ class _GovtEmployeesScreenState extends ConsumerState<GovtEmployeesScreen>
   }
 
   Widget _buildBody(GovtEmployeesState empState, bool isDesktop) {
-    final validItems = _filterGovtOnly(empState.items);
+    final validItems = _filterGovtOnly(
+      empState.items,
+      serverSearch: empState.query.search,
+    );
 
     switch (empState.status) {
       case GovtEmployeesStatus.initial:

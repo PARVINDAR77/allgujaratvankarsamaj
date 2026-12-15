@@ -389,4 +389,53 @@ describe("GovernmentEmployeesService - Step 3 Safe Synchronization Tests", () =>
       expect(partialRun.message).toContain("Additional eligible profiles remain");
     });
   });
+
+  describe("Public Government Employee Filtering", () => {
+    it("MUST expand Gujarat district aliases and normalize gender case-insensitively", async () => {
+      prisma.governmentEmployment.findMany.mockResolvedValueOnce([]);
+      prisma.governmentEmployment.count.mockResolvedValueOnce(0);
+
+      await service.searchPublicGovtEmployees({
+        page: 1,
+        limit: 15,
+        districtId: "Vadodara (વડોદરા)",
+        gender: "Female" as any,
+      });
+
+      const queryArgs = prisma.governmentEmployment.findMany.mock.calls[0][0];
+      const serialized = JSON.stringify(queryArgs.where);
+      expect(serialized).toContain('"gender":"FEMALE"');
+      expect(serialized).toContain("Baroda");
+      expect(serialized).toContain("Vadodara");
+      expect(serialized).toContain("વડોદરા");
+    });
+
+    it("MUST preserve multi-page total when an item on page 1 is filtered out", async () => {
+      prisma.governmentEmployment.findMany.mockResolvedValueOnce([
+        {
+          id: "g1",
+          employmentType: "STATE_GOVT",
+          officeLocation: "Gandhinagar",
+          department: { name: "Education" },
+          designation: { name: "Teacher" },
+          profile: { firstName: "Ramesh", lastName: "Parmar", occupation: "Government Teacher" },
+        },
+        {
+          id: "g2",
+          employmentType: "STATE_GOVT",
+          officeLocation: "Ahmedabad",
+          department: { name: "IT Company" },
+          designation: { name: "Developer" },
+          profile: { firstName: "Bad", lastName: "Row", occupation: "Private Job" },
+        },
+      ]);
+      prisma.governmentEmployment.count.mockResolvedValueOnce(50);
+
+      const res = await service.searchPublicGovtEmployees({ page: 1, limit: 15 });
+      expect(res.data).toHaveLength(1);
+      expect(res.meta.total).toBe(49);
+      expect(res.meta.totalPages).toBe(4);
+      expect(res.meta.hasNextPage).toBe(true);
+    });
+  });
 });

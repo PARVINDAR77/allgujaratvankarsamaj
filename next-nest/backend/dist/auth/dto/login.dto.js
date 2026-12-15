@@ -39,4 +39,14 @@ __decorate([
     (0, class_validator_1.MinLength)(6, { message: "Password must be at least 6 characters" }),
     __metadata("design:type", String)
 ], LoginDto.prototype, "password", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({
+        description: "Client platform ('mobile' for long-lived mobile app session, 'web' for standard web session)",
+        enum: ["mobile", "web"],
+        example: "mobile",
+    }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsIn)(["mobile", "web"]),
+    __metadata("design:type", String)
+], LoginDto.prototype, "clientPlatform", void 0);
 //# sourceMappingURL=login.dto.js.map

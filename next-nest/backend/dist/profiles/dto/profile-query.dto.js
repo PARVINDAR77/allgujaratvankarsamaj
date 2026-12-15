@@ -102,11 +102,23 @@ __decorate([
     __metadata("design:type", String)
 ], BaseProfileQueryDto.prototype, "district", void 0);
 __decorate([
-    (0, swagger_1.ApiPropertyOptional)({ description: "Filter by taluka ID" }),
+    (0, swagger_1.ApiPropertyOptional)({ description: "Filter by taluka ID or name" }),
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
     __metadata("design:type", String)
 ], BaseProfileQueryDto.prototype, "talukaId", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: "Filter by taluka name (alias for talukaId)" }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], BaseProfileQueryDto.prototype, "taluka", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: "Filter by blood group (e.g. A+, B+, O+)" }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    __metadata("design:type", String)
+], BaseProfileQueryDto.prototype, "bloodGroup", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({
         description: "Filter by occupation category (e.g. GOVERNMENT, PRIVATE, BUSINESS)",

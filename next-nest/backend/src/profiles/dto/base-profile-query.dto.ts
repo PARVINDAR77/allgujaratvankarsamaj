@@ -56,6 +56,7 @@ export class BaseProfileQueryDto extends PaginationQueryDto {
 
   @ApiPropertyOptional({ enum: MaritalStatus })
   @IsOptional()
+  @Transform(({ value }) => normalizeMaritalStatus(value))
   @IsEnum(MaritalStatus)
   maritalStatus?: MaritalStatus;
 

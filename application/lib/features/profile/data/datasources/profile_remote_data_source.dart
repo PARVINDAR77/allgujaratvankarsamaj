@@ -26,11 +26,13 @@ class ProfileRemoteDataSource {
     int? maxAge,
     String? districtId,
     String? district,
+    String? taluka,
     String? pargana,
     String? education,
     String? religion,
     String? annualIncome,
     String? motherTongue,
+    String? bloodGroup,
     bool? isAbroad,
     String? pwbdCategory,
     String? occupationCategory,
@@ -57,11 +59,13 @@ class ProfileRemoteDataSource {
       if (effectiveDistrict != null && effectiveDistrict.isNotEmpty) {
         queryParams['district'] = effectiveDistrict;
       }
+      if (taluka != null && taluka.isNotEmpty) queryParams['taluka'] = taluka;
       if (pargana != null && pargana.isNotEmpty) queryParams['pargana'] = pargana;
       if (education != null && education.isNotEmpty) queryParams['education'] = education;
       if (religion != null && religion.isNotEmpty) queryParams['religion'] = religion;
       if (annualIncome != null && annualIncome.isNotEmpty) queryParams['annualIncome'] = annualIncome;
       if (motherTongue != null && motherTongue.isNotEmpty) queryParams['motherTongue'] = motherTongue;
+      if (bloodGroup != null && bloodGroup.isNotEmpty) queryParams['bloodGroup'] = bloodGroup;
       if (isAbroad != null) queryParams['isAbroad'] = isAbroad.toString();
       if (pwbdCategory != null && pwbdCategory.isNotEmpty) queryParams['pwbdCategory'] = pwbdCategory;
       if (occupationCategory != null && occupationCategory.isNotEmpty) queryParams['occupationCategory'] = occupationCategory;

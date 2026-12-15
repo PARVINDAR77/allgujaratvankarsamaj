@@ -62,6 +62,7 @@ class GovtEmployeesState {
 
 class GovtEmployeesNotifier extends StateNotifier<GovtEmployeesState> {
   final GovtEmployeeRemoteDatasource _datasource;
+  int _requestId = 0;
 
   GovtEmployeesNotifier(this._datasource) : super(GovtEmployeesState.initial()) {
     loadInitial();
@@ -129,8 +130,11 @@ class GovtEmployeesNotifier extends StateNotifier<GovtEmployeesState> {
   }
 
   Future<void> _fetch(GovtEmployeeQuery query, {bool replaceItems = true}) async {
+    final reqId = ++_requestId;
     try {
       final response = await _datasource.fetchGovtEmployees(query);
+      if (reqId != _requestId) return;
+
       final newItems = replaceItems
           ? response.data
           : [...state.items, ...response.data];
@@ -144,6 +148,7 @@ class GovtEmployeesNotifier extends StateNotifier<GovtEmployeesState> {
         clearFailure: true,
       );
     } on ApiFailure catch (failure) {
+      if (reqId != _requestId) return;
       final isLoadingMore = state.status == GovtEmployeesStatus.loadingMore;
       state = state.copyWith(
         status: isLoadingMore
@@ -152,6 +157,7 @@ class GovtEmployeesNotifier extends StateNotifier<GovtEmployeesState> {
         failure: failure,
       );
     } catch (e) {
+      if (reqId != _requestId) return;
       state = state.copyWith(
         status: GovtEmployeesStatus.error,
         failure: ApiFailure(

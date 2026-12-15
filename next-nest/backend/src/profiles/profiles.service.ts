@@ -25,7 +25,11 @@ import {
   ProfileSortField,
 } from "./dto/profile-query.dto";
 import { SearchQueryDto } from "./dto/search-query.dto";
-import { normalizeGender, normalizeMaritalStatus } from "./dto/normalize-profile.helper";
+import {
+  expandDistrictAliases,
+  normalizeGender,
+  normalizeMaritalStatus,
+} from "./dto/normalize-profile.helper";
 import { v4 as uuidv4 } from "uuid";
 
 export interface CompletenessResult {
@@ -1792,31 +1796,9 @@ export class ProfilesService {
       }
     }
 
-    let normalizedMaritalStatus: any = query.maritalStatus;
-    if (typeof query.maritalStatus === "string") {
-      const msClean = query.maritalStatus.replace(/\s*\([^)]*\)/g, "").trim().toUpperCase();
-      if (msClean === "ALL" || msClean === "ANY" || !msClean) {
-        normalizedMaritalStatus = undefined;
-      } else if (
-        msClean.includes("UNMARRIED") ||
-        msClean.includes("NEVER") ||
-        msClean.includes("અપરિણીત") ||
-        msClean.includes("અવિવાહિત")
-      ) {
-        normalizedMaritalStatus = MaritalStatus.NEVER_MARRIED;
-      } else if (msClean.includes("DIVORCED") || msClean.includes("છૂટાછેડા")) {
-        normalizedMaritalStatus = MaritalStatus.DIVORCED;
-      } else if (
-        msClean.includes("WIDOWED") ||
-        msClean.includes("WIDOW") ||
-        msClean.includes("વિધવા") ||
-        msClean.includes("વિધુર")
-      ) {
-        normalizedMaritalStatus = MaritalStatus.WIDOWED;
-      } else if (msClean === "MARRIED") {
-        normalizedMaritalStatus = MaritalStatus.MARRIED;
-      }
-    }
+    let normalizedMaritalStatus: any = query.maritalStatus
+      ? normalizeMaritalStatus(query.maritalStatus)
+      : undefined;
 
     const isExplicitMarried =
       normalizedMaritalStatus === MaritalStatus.MARRIED ||
@@ -1933,42 +1915,6 @@ export class ProfilesService {
     const uuidRegex =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-    const districtAliases: Record<string, string[]> = {
-      ahmedabad: ["Ahmedabad", "Ahemdabad", "Ahmedavad", "Ahmadabad", "અમદાવાદ"],
-      sabarkantha: ["Sabarkantha", "Sabar Kantha", "Sabrkantha", "સાબરકાંઠા"],
-      banaskantha: ["Banaskantha", "Banas Kantha", "બનાસકાંઠા"],
-      mehsana: ["Mehsana", "Mahesana", "મહેસાણા"],
-      gandhinagar: ["Gandhinagar", "ગાંધીનગર"],
-      aravalli: ["Aravalli", "Arvalli", "અરવલ્લી"],
-      surat: ["Surat", "સુરત"],
-      vadodara: ["Vadodara", "Baroda", "વડોદરા"],
-      rajkot: ["Rajkot", "રાજકોટ"],
-      anand: ["Anand", "આણંદ"],
-      kheda: ["Kheda", "ખેડા"],
-      patan: ["Patan", "પાટણ"],
-      bhavnagar: ["Bhavnagar", "ભાવનગર"],
-      jamnagar: ["Jamnagar", "જામનગર"],
-      junagadh: ["Junagadh", "જૂનાગઢ"],
-      kutch: ["Kutch", "Kachchh", "કચ્છ"],
-      bharuch: ["Bharuch", "ભરૂચ"],
-      navsari: ["Navsari", "નવસારી"],
-      valsad: ["Valsad", "વલસાડ"],
-      surendranagar: ["Surendranagar", "સુરેન્દ્રનગર"],
-      panchmahal: ["Panchmahal", "Panchmahals", "પંચમહાલ"],
-      dahod: ["Dahod", "દાહોદ"],
-      amreli: ["Amreli", "અમરેલી"],
-      morbi: ["Morbi", "મોરબી"],
-      mahisagar: ["Mahisagar", "મહીસાગર"],
-      "chhota udaipur": ["Chhota Udaipur", "છોટા ઉદેપુર"],
-      "gir somnath": ["Gir Somnath", "ગીર સોમનાથ"],
-      botad: ["Botad", "બોટાદ"],
-      "devbhoomi dwarka": ["Devbhoomi Dwarka", "Dwarka", "દેવભૂમિ દ્વારકા"],
-      porbandar: ["Porbandar", "પોરબંદર"],
-      narmada: ["Narmada", "નર્મદા"],
-      tapi: ["Tapi", "તાપી"],
-      dang: ["Dang", "Dangs", "ડાંગ"],
-    };
-
     const rawDistrictParam = ((query as any).district || query.districtId || "").toString().trim();
     if (rawDistrictParam) {
       if (uuidRegex.test(rawDistrictParam)) {
@@ -1992,35 +1938,34 @@ export class ProfilesService {
           where.districtId = rawDistrictParam;
         }
       } else {
-        const cleanedDistrict = cleanFilter(rawDistrictParam);
-        if (cleanedDistrict) {
-          const key = cleanedDistrict.toLowerCase();
-          const aliases = new Set<string>([
-            cleanedDistrict,
-            ...(districtAliases[key] || []),
-          ]);
+        const aliases = expandDistrictAliases(rawDistrictParam);
+        if (aliases.length > 0) {
           const districtOr: Prisma.MatrimonialProfileWhereInput[] = [];
           for (const alias of aliases) {
             districtOr.push({ state: { contains: alias } });
             districtOr.push({ city: { contains: alias } });
             districtOr.push({ addressLine: { contains: alias } });
             districtOr.push({ district: { name: { contains: alias } } });
+            districtOr.push({ district: { gujaratiName: { contains: alias } } });
           }
           andConditions.push({ OR: districtOr });
         }
       }
     }
 
-    if (query.talukaId) {
-      if (uuidRegex.test(query.talukaId.trim())) {
-        where.talukaId = query.talukaId.trim();
+    const rawTalukaParam = ((query as any).taluka || query.talukaId || "").toString().trim();
+    if (rawTalukaParam) {
+      if (uuidRegex.test(rawTalukaParam)) {
+        where.talukaId = rawTalukaParam;
       } else {
-        const cleanedTaluka = cleanFilter(query.talukaId);
+        const cleanedTaluka = cleanFilter(rawTalukaParam);
         if (cleanedTaluka) {
           andConditions.push({
             OR: [
               { city: { contains: cleanedTaluka } },
+              { addressLine: { contains: cleanedTaluka } },
               { taluka: { name: { contains: cleanedTaluka } } },
+              { taluka: { gujaratiName: { contains: cleanedTaluka } } },
             ],
           });
         }
@@ -2046,6 +1991,36 @@ export class ProfilesService {
 
     if (query.occupationCategory) {
       const cat = query.occupationCategory.trim().toUpperCase();
+      const nonGovtConstraints: Prisma.MatrimonialProfileWhereInput[] = [
+        { governmentEmployment: { is: null } },
+        {
+          OR: [
+            { occupation: null },
+            {
+              NOT: [
+                { occupation: { contains: "Government" } },
+                { occupation: { contains: "સરકારી" } },
+                { occupation: { contains: "State Govt" } },
+                { occupation: { contains: "Central Govt" } },
+              ],
+            },
+          ],
+        },
+        {
+          OR: [
+            { organizationName: null },
+            {
+              NOT: [
+                { organizationName: { contains: "Government" } },
+                { organizationName: { contains: "સરકારી" } },
+                { organizationName: { contains: "State Govt" } },
+                { organizationName: { contains: "Central Govt" } },
+              ],
+            },
+          ],
+        },
+      ];
+
       if (cat === "GOVERNMENT") {
         andConditions.push({
           OR: [
@@ -2056,47 +2031,36 @@ export class ProfilesService {
             { organizationName: { contains: "સરકારી" } },
           ],
         });
+      } else if (cat === "BUSINESS" || cat === "SELF_EMPLOYED") {
+        // Strictly Business / Self-Employed candidates
+        andConditions.push({
+          AND: [
+            ...nonGovtConstraints,
+            {
+              OR: [
+                { occupation: { contains: "Business" } },
+                { occupation: { contains: "Self" } },
+                { occupation: { contains: "વેપાર" } },
+                { occupation: { contains: "સ્વરોજગાર" } },
+                { occupation: { contains: "Shop" } },
+                { occupation: { contains: "Owner" } },
+                { occupation: { contains: "Founder" } },
+                { businessIndustry: { not: null } },
+                { businessService: { not: null } },
+              ],
+            },
+          ],
+        });
       } else if (
-        cat === "PRIVATE" ||
-        cat === "BUSINESS" ||
         cat === "PRIVATE_BUSINESS" ||
         cat === "PRIVATE / BUSINESS" ||
         cat === "PRIVATE & BUSINESS" ||
-        cat.includes("PRIVATE") ||
-        cat.includes("BUSINESS") ||
-        cat.includes("SELF")
+        (cat.includes("PRIVATE") && cat.includes("BUSINESS"))
       ) {
+        // Combined Private & Business directory
         andConditions.push({
           AND: [
-            // Strictly exclude Government employees
-            { governmentEmployment: { is: null } },
-            {
-              OR: [
-                { occupation: null },
-                {
-                  NOT: [
-                    { occupation: { contains: "Government" } },
-                    { occupation: { contains: "સરકારી" } },
-                    { occupation: { contains: "State Govt" } },
-                    { occupation: { contains: "Central Govt" } },
-                  ],
-                },
-              ],
-            },
-            {
-              OR: [
-                { organizationName: null },
-                {
-                  NOT: [
-                    { organizationName: { contains: "Government" } },
-                    { organizationName: { contains: "સરકારી" } },
-                    { organizationName: { contains: "State Govt" } },
-                    { organizationName: { contains: "Central Govt" } },
-                  ],
-                },
-              ],
-            },
-            // Must match private or business occupation / employment / organization / service
+            ...nonGovtConstraints,
             {
               OR: [
                 { occupation: { contains: "Private" } },
@@ -2120,6 +2084,80 @@ export class ProfilesService {
                 { businessService: { not: null } },
               ],
             },
+          ],
+        });
+      } else if (cat === "PRIVATE" || cat.includes("PRIVATE")) {
+        // Private sector employees (non-govt; when matrimony filter is explicitly active, keep distinct from pure business-only)
+        andConditions.push({
+          AND: [
+            ...nonGovtConstraints,
+            {
+              OR: [
+                { occupation: { contains: "Private" } },
+                { occupation: { contains: "ખાનગી" } },
+                { occupation: { contains: "IT" } },
+                { occupation: { contains: "Software" } },
+                { occupation: { contains: "Company" } },
+                { occupation: { contains: "Service" } },
+                { occupation: { contains: "Job" } },
+                { occupation: { contains: "Employee" } },
+                { occupation: { contains: "Engineer" } },
+                { occupation: { contains: "Doctor" } },
+                { occupation: { contains: "Worker" } },
+                { organizationName: { not: null } },
+                { designation: { not: null } },
+              ],
+            },
+          ],
+        });
+      } else if (cat.includes("NOT WORKING") || cat.includes("HOMEMAKER")) {
+        andConditions.push({
+          OR: [
+            { occupation: { contains: "Not Working" } },
+            { occupation: { contains: "Homemaker" } },
+            { occupation: { contains: "Housewife" } },
+            { occupation: { contains: "ગૃહિણી" } },
+            { occupation: { contains: "કોઈ નોકરી નથી" } },
+            { occupation: { contains: "Student" } },
+            { occupation: { contains: "અભ્યાસ" } },
+          ],
+        });
+      } else if (cat.includes("DOCTOR") || cat.includes("MEDICAL")) {
+        andConditions.push({
+          OR: [
+            { occupation: { contains: "Doctor" } },
+            { occupation: { contains: "Medical" } },
+            { occupation: { contains: "MBBS" } },
+            { occupation: { contains: "Nurse" } },
+            { occupation: { contains: "Pharma" } },
+            { occupation: { contains: "ડોક્ટર" } },
+            { occupation: { contains: "તબીબ" } },
+            { designation: { contains: "Doctor" } },
+            { designation: { contains: "Medical" } },
+            { education: { contains: "MBBS" } },
+            { education: { contains: "M.D." } },
+            { education: { contains: "BDS" } },
+            { education: { contains: "BHMS" } },
+            { education: { contains: "BAMS" } },
+          ],
+        });
+      } else if (cat.includes("ENGINEER") || cat === "IT" || cat.includes("/ IT")) {
+        andConditions.push({
+          OR: [
+            { occupation: { contains: "Engineer" } },
+            { occupation: { contains: "Software" } },
+            { occupation: { contains: "Developer" } },
+            { occupation: { contains: "IT" } },
+            { occupation: { contains: "Computer" } },
+            { occupation: { contains: "ઈજનેર" } },
+            { designation: { contains: "Engineer" } },
+            { designation: { contains: "Developer" } },
+            { designation: { contains: "Software" } },
+            { education: { contains: "B.E" } },
+            { education: { contains: "B.Tech" } },
+            { education: { contains: "M.Tech" } },
+            { education: { contains: "MCA" } },
+            { education: { contains: "BCA" } },
           ],
         });
       } else {
@@ -2288,6 +2326,13 @@ export class ProfilesService {
       ) {
         andConditions.push({ isAbroad: false });
       }
+    }
+
+    const bloodGroup = cleanFilter((query as any).bloodGroup);
+    if (bloodGroup) {
+      andConditions.push({
+        bloodGroup: { equals: bloodGroup },
+      });
     }
 
     const pwbdCategory = cleanFilter((query as any).pwbdCategory);

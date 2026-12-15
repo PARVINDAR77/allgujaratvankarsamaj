@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../shared/models/samaj_service.dart';
 import '../../../../shared/models/samaj_service_person.dart';
+import '../../../../shared/utils/location_filter_helper.dart';
 import '../../../../shared/widgets/community_pagination_bar.dart';
 import '../../../../shared/widgets/whatsapp_icon.dart';
 
@@ -254,6 +255,14 @@ class _SamajServicesScreenState extends ConsumerState<SamajServicesScreen> {
   void _performSearch() {
     setState(() {
       _searchQuery = _searchController.text.trim();
+      _currentDirPage = 1;
+      // If location filters are active while on Categories tab, switch to Professionals directory
+      final hasLocationFilter = (selectedDistrict != null && selectedDistrict!.isNotEmpty) ||
+          (selectedTaluka != null && selectedTaluka!.isNotEmpty) ||
+          _villageController.text.trim().isNotEmpty;
+      if (hasLocationFilter && _selectedTabIndex == 1) {
+        _selectedTabIndex = 0;
+      }
     });
   }
 
@@ -264,6 +273,7 @@ class _SamajServicesScreenState extends ConsumerState<SamajServicesScreen> {
       selectedDistrict = null;
       selectedTaluka = null;
       _searchQuery = '';
+      _currentDirPage = 1;
     });
   }
 
@@ -1151,21 +1161,28 @@ class _SamajServicesScreenState extends ConsumerState<SamajServicesScreen> {
       data: (allPersons) {
         final filtered = allPersons.where((p) {
           if (selectedDistrict != null && selectedDistrict!.isNotEmpty) {
-            final d = selectedDistrict!.toLowerCase();
-            final matchesCity = (p.city ?? '').toLowerCase().contains(d);
-            final matchesAddress = (p.address ?? '').toLowerCase().contains(d);
-            if (!matchesCity && !matchesAddress) return false;
+            if (!LocationFilterHelper.matchesLocation(
+              selectedDistrict,
+              [p.city, p.address],
+            )) {
+              return false;
+            }
           }
           if (selectedTaluka != null && selectedTaluka!.isNotEmpty) {
-            final t = selectedTaluka!.toLowerCase();
-            final matchesCity = (p.city ?? '').toLowerCase().contains(t);
-            final matchesAddress = (p.address ?? '').toLowerCase().contains(t);
-            if (!matchesCity && !matchesAddress) return false;
+            if (!LocationFilterHelper.matchesLocation(
+              selectedTaluka,
+              [p.city, p.address],
+            )) {
+              return false;
+            }
           }
           if (_villageController.text.trim().isNotEmpty) {
-            final v = _villageController.text.trim().toLowerCase();
-            final matchesAddress = (p.address ?? '').toLowerCase().contains(v);
-            if (!matchesAddress) return false;
+            if (!LocationFilterHelper.matchesLocation(
+              _villageController.text.trim(),
+              [p.city, p.address],
+            )) {
+              return false;
+            }
           }
           return true;
         }).toList();
@@ -1196,7 +1213,8 @@ class _SamajServicesScreenState extends ConsumerState<SamajServicesScreen> {
 
         final totalCount = filtered.length;
         final totalDirPages = (totalCount / 15).ceil().clamp(1, 99999);
-        final startDirIndex = (_currentDirPage - 1) * 15;
+        final safeDirPage = _currentDirPage.clamp(1, totalDirPages);
+        final startDirIndex = (safeDirPage - 1) * 15;
         final pagedList = filtered.skip(startDirIndex).take(15).toList();
 
         Widget contentWidget;
@@ -1232,7 +1250,7 @@ class _SamajServicesScreenState extends ConsumerState<SamajServicesScreen> {
           children: [
             contentWidget,
             CommunityPaginationBar(
-              currentPage: _currentDirPage,
+              currentPage: safeDirPage,
               totalPages: totalDirPages,
               totalItems: totalCount,
               pageSize: 15,
@@ -1853,6 +1871,7 @@ class _SamajServicesScreenState extends ConsumerState<SamajServicesScreen> {
             onChanged: (val) {
               setState(() {
                 _searchQuery = val.trim();
+                _currentDirPage = 1;
               });
             },
             onSubmitted: (_) => _performSearch(),
@@ -1872,6 +1891,7 @@ class _SamajServicesScreenState extends ConsumerState<SamajServicesScreen> {
                         _searchController.clear();
                         setState(() {
                           _searchQuery = '';
+                          _currentDirPage = 1;
                         });
                       },
                     )
@@ -2032,6 +2052,10 @@ class _SamajServicesScreenState extends ConsumerState<SamajServicesScreen> {
       onChanged: (val) => setState(() {
         selectedDistrict = val;
         selectedTaluka = null;
+        _currentDirPage = 1;
+        if (val != null && val.isNotEmpty && _selectedTabIndex == 1) {
+          _selectedTabIndex = 0;
+        }
       }),
     );
   }
@@ -2085,13 +2109,26 @@ class _SamajServicesScreenState extends ConsumerState<SamajServicesScreen> {
               .toList(),
       onChanged: talukasList.isEmpty
           ? null
-          : (val) => setState(() => selectedTaluka = val),
+          : (val) => setState(() {
+                selectedTaluka = val;
+                _currentDirPage = 1;
+                if (val != null && val.isNotEmpty && _selectedTabIndex == 1) {
+                  _selectedTabIndex = 0;
+                }
+              }),
     );
   }
 
   Widget _buildVillageInput() {
     return TextField(
       controller: _villageController,
+      onChanged: (_) => setState(() {
+        _currentDirPage = 1;
+        if (_villageController.text.trim().isNotEmpty && _selectedTabIndex == 1) {
+          _selectedTabIndex = 0;
+        }
+      }),
+      onSubmitted: (_) => _performSearch(),
       style: const TextStyle(
         color: Color(0xFF101B36),
         fontWeight: FontWeight.w600,

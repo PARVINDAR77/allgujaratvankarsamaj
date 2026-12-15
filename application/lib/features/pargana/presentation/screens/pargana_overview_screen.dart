@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../shared/models/profile_model.dart';
+import '../../../../shared/utils/location_filter_helper.dart';
 import '../../../../shared/widgets/whatsapp_icon.dart';
 import '../../providers/pargana_provider.dart';
 
@@ -580,14 +581,24 @@ class _ParganaOverviewScreenState extends ConsumerState<ParganaOverviewScreen> {
                   final villageSet = <String>{'All'};
 
                   for (final p in allParganas) {
-                    if (p.districtRegion.isNotEmpty) {
-                      districtSet.add(p.districtRegion);
+                    if (p.districtRegion.trim().isNotEmpty) {
+                      districtSet.add(p.districtRegion.trim());
                     }
                     for (final pr in p.profiles) {
-                      if (_selectedDistrict != 'All' && pr.district != _selectedDistrict && p.districtRegion != _selectedDistrict) continue;
-                      if (pr.taluka.isNotEmpty) talukaSet.add(pr.taluka);
-                      if (pr.nativePlace != null && pr.nativePlace!.isNotEmpty) villageSet.add(pr.nativePlace!);
-                      if (pr.city != null && pr.city!.isNotEmpty) villageSet.add(pr.city!);
+                      if (_selectedDistrict != 'All' &&
+                          !LocationFilterHelper.matchesLocation(
+                            _selectedDistrict,
+                            [pr.district, p.districtRegion],
+                          )) {
+                        continue;
+                      }
+                      if (pr.taluka.trim().isNotEmpty) talukaSet.add(pr.taluka.trim());
+                      if (pr.nativePlace != null && pr.nativePlace!.trim().isNotEmpty) {
+                        villageSet.add(pr.nativePlace!.trim());
+                      }
+                      if (pr.city != null && pr.city!.trim().isNotEmpty) {
+                        villageSet.add(pr.city!.trim());
+                      }
                     }
                   }
 
@@ -598,7 +609,17 @@ class _ParganaOverviewScreenState extends ConsumerState<ParganaOverviewScreen> {
                   // Compute available parganas based on district
                   final parganaListForFilter = <String>{'All'};
                   for (final p in allParganas) {
-                    if (_selectedDistrict != 'All' && p.districtRegion != _selectedDistrict) continue;
+                    if (_selectedDistrict != 'All') {
+                      final matchesDistrict = LocationFilterHelper.matchesLocation(
+                            _selectedDistrict,
+                            [p.districtRegion],
+                          ) ||
+                          p.profiles.any((pr) => LocationFilterHelper.matchesLocation(
+                                _selectedDistrict,
+                                [pr.district],
+                              ));
+                      if (!matchesDistrict) continue;
+                    }
                     parganaListForFilter.add(p.displayName);
                   }
                   final availableParganas = parganaListForFilter.toList()..sort((a, b) => a == 'All' ? -1 : (b == 'All' ? 1 : a.compareTo(b)));
@@ -610,35 +631,52 @@ class _ParganaOverviewScreenState extends ConsumerState<ParganaOverviewScreen> {
 
                   // Filter the parganas list
                   final filteredParganas = allParganas.where((p) {
-                    if (_selectedDistrict != 'All' && p.districtRegion != _selectedDistrict) return false;
-                    if (_selectedPargana != 'All' && p.displayName != _selectedPargana) return false;
-
-                    bool hasMatchingProfileForTalukaVillage = false;
-                    if (_selectedTaluka != 'All' || _selectedVillage != 'All') {
-                      hasMatchingProfileForTalukaVillage = p.profiles.any((pr) {
-                        bool tMatch = _selectedTaluka == 'All' || pr.taluka == _selectedTaluka;
-                        bool vMatch = _selectedVillage == 'All' || pr.nativePlace == _selectedVillage || pr.city == _selectedVillage;
-                        return tMatch && vMatch;
-                      });
-                      if (!hasMatchingProfileForTalukaVillage) return false;
+                    if (_selectedDistrict != 'All') {
+                      final matchesDistrict = LocationFilterHelper.matchesLocation(
+                            _selectedDistrict,
+                            [p.districtRegion],
+                          ) ||
+                          p.profiles.any((pr) => LocationFilterHelper.matchesLocation(
+                                _selectedDistrict,
+                                [pr.district],
+                              ));
+                      if (!matchesDistrict) return false;
+                    }
+                    if (_selectedPargana != 'All' &&
+                        p.displayName.trim().toLowerCase() != _selectedPargana.trim().toLowerCase()) {
+                      return false;
                     }
 
-                    if (_searchQuery.isNotEmpty) {
-                      final query = _searchQuery.toLowerCase().trim();
-                      final matchName = p.name.toLowerCase().contains(query);
-                      final matchGuj = p.gujaratiName.toLowerCase().contains(query);
-                      final matchDist = p.districtRegion.toLowerCase().contains(query);
-                      final matchDesc = (p.areaDescription ?? '').toLowerCase().contains(query);
-                      final matchVillage = (p.villageCount ?? '').toLowerCase().contains(query);
-                      final matchLeader = (p.leaderName ?? '').toLowerCase().contains(query);
+                    if (_selectedTaluka != 'All' || _selectedVillage != 'All') {
+                      final hasMatchingProfile = p.profiles.any((pr) {
+                        final tMatch = _selectedTaluka == 'All' ||
+                            LocationFilterHelper.matchesLocation(_selectedTaluka, [pr.taluka, pr.city]);
+                        final vMatch = _selectedVillage == 'All' ||
+                            LocationFilterHelper.matchesLocation(_selectedVillage, [pr.nativePlace, pr.city]);
+                        return tMatch && vMatch;
+                      });
+                      if (!hasMatchingProfile) return false;
+                    }
 
-                      // Also match profiles
+                    if (_searchQuery.trim().isNotEmpty) {
+                      final matchesPargana = LocationFilterHelper.matchesSearchQuery(
+                        _searchQuery,
+                        [
+                          p.name,
+                          p.gujaratiName,
+                          p.districtRegion,
+                          p.areaDescription,
+                          p.villageCount,
+                          p.leaderName,
+                        ],
+                      );
                       final matchProfile = p.profiles.any((pr) =>
-                          pr.fullName.toLowerCase().contains(query) ||
-                          (pr.nativePlace ?? '').toLowerCase().contains(query) ||
-                          (pr.city ?? '').toLowerCase().contains(query));
+                          LocationFilterHelper.matchesSearchQuery(
+                            _searchQuery,
+                            [pr.fullName, pr.nativePlace, pr.city, pr.taluka, pr.district],
+                          ));
 
-                      if (!matchName && !matchGuj && !matchDist && !matchDesc && !matchVillage && !matchLeader && !matchProfile) {
+                      if (!matchesPargana && !matchProfile) {
                         return false;
                       }
                     }

@@ -18,11 +18,13 @@ class SearchResultsScreen extends ConsumerStatefulWidget {
   final int? initialMinAge;
   final int? initialMaxAge;
   final String? initialDistrict;
+  final String? initialTaluka;
   final String? initialPargana;
   final String? initialEducation;
   final String? initialReligion;
   final String? initialAnnualIncome;
   final String? initialMotherTongue;
+  final String? initialBloodGroup;
   final bool? initialIsAbroad;
   final String? initialPwbdCategory;
   final String? initialOccupation;
@@ -35,11 +37,13 @@ class SearchResultsScreen extends ConsumerStatefulWidget {
     this.initialMinAge,
     this.initialMaxAge,
     this.initialDistrict,
+    this.initialTaluka,
     this.initialPargana,
     this.initialEducation,
     this.initialReligion,
     this.initialAnnualIncome,
     this.initialMotherTongue,
+    this.initialBloodGroup,
     this.initialIsAbroad,
     this.initialPwbdCategory,
     this.initialOccupation,
@@ -59,11 +63,13 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
   String _selectedMaritalStatus = 'ALL';
   RangeValues _ageRange = const RangeValues(18, 60);
   String? _selectedDistrict;
+  String? _selectedTaluka;
   String? _selectedPargana;
   String? _selectedEducation;
   String? _selectedReligion;
   String? _selectedAnnualIncome;
   String? _selectedMotherTongue;
+  String? _selectedBloodGroup;
   bool? _selectedIsAbroad;
   String? _selectedPwbdCategory;
   String? _selectedOccupation;
@@ -93,11 +99,13 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
         : 60.0;
     _ageRange = RangeValues(startAge, endAge);
     _selectedDistrict = _cleanOptional(widget.initialDistrict);
+    _selectedTaluka = _cleanOptional(widget.initialTaluka);
     _selectedPargana = _cleanOptional(widget.initialPargana);
     _selectedEducation = _cleanOptional(widget.initialEducation);
     _selectedReligion = _cleanOptional(widget.initialReligion);
     _selectedAnnualIncome = _cleanOptional(widget.initialAnnualIncome);
     _selectedMotherTongue = _cleanOptional(widget.initialMotherTongue);
+    _selectedBloodGroup = _cleanOptional(widget.initialBloodGroup);
     _selectedIsAbroad = widget.initialIsAbroad;
     _selectedPwbdCategory = _cleanOptional(widget.initialPwbdCategory);
     _selectedOccupation = _cleanOptional(widget.initialOccupation);
@@ -132,11 +140,13 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
         oldWidget.initialMinAge != widget.initialMinAge ||
         oldWidget.initialMaxAge != widget.initialMaxAge ||
         oldWidget.initialDistrict != widget.initialDistrict ||
+        oldWidget.initialTaluka != widget.initialTaluka ||
         oldWidget.initialPargana != widget.initialPargana ||
         oldWidget.initialEducation != widget.initialEducation ||
         oldWidget.initialReligion != widget.initialReligion ||
         oldWidget.initialAnnualIncome != widget.initialAnnualIncome ||
         oldWidget.initialMotherTongue != widget.initialMotherTongue ||
+        oldWidget.initialBloodGroup != widget.initialBloodGroup ||
         oldWidget.initialIsAbroad != widget.initialIsAbroad ||
         oldWidget.initialPwbdCategory != widget.initialPwbdCategory ||
         oldWidget.initialOccupation != widget.initialOccupation ||
@@ -159,6 +169,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
   }
 
   void _onSearchChanged(String val) {
+    setState(() {});
     _debounceTimer?.cancel();
     _debounceTimer = Timer(const Duration(milliseconds: 400), () {
       _applyActiveFilters();
@@ -191,15 +202,16 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
       search: keyword.isNotEmpty ? keyword : null,
       gender: apiGender,
       maritalStatus: status,
-      status: status,
       minAge: minAge > 18 ? minAge : null,
       maxAge: maxAge < 60 ? maxAge : null,
       district: _selectedDistrict,
+      taluka: _selectedTaluka,
       pargana: _selectedPargana,
       education: _selectedEducation,
       religion: _selectedReligion,
       annualIncome: _selectedAnnualIncome,
       motherTongue: _selectedMotherTongue,
+      bloodGroup: _selectedBloodGroup,
       isAbroad: _selectedIsAbroad,
       pwbdCategory: _selectedPwbdCategory,
       occupationCategory: _selectedOccupation,
@@ -223,11 +235,13 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
           _selectedMaritalStatus = 'ALL';
           _ageRange = const RangeValues(18, 60);
           _selectedDistrict = null;
+          _selectedTaluka = null;
           _selectedPargana = null;
           _selectedEducation = null;
           _selectedReligion = null;
           _selectedAnnualIncome = null;
           _selectedMotherTongue = null;
+          _selectedBloodGroup = null;
           _selectedIsAbroad = null;
           _selectedPwbdCategory = null;
           _selectedOccupation = null;
@@ -319,7 +333,11 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
         child: Column(
           children: [
             // 1. Breadcrumbs & Search Hero Banner
-            _buildWebHeroBanner(context, totalCount, profileState.isLoading),
+            _buildWebHeroBanner(
+              context,
+              totalCount,
+              profileState.isLoading && profileState.meta == null,
+            ),
 
             // 2. Main Search Body (Sidebar + Candidates Grid)
             Center(
@@ -634,7 +652,9 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                                     const Icon(Icons.check_circle_outline_rounded, size: 14, color: Color(0xFF00695C)),
                                     const SizedBox(width: 6),
                                     Text(
-                                      '$count ઉમેદવારો ઉપલબ્ધ (Profiles Found)',
+                                      isLoading
+                                          ? 'ઉમેદવારો લોડ થઈ રહ્યા છે...'
+                                          : '$count ઉમેદવારો ઉપલબ્ધ (Profiles Found)',
                                       style: const TextStyle(
                                         fontSize: 12,
                                         fontWeight: FontWeight.bold,
@@ -724,7 +744,11 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildWebActiveFiltersBar(context, totalCount),
+              _buildWebActiveFiltersBar(
+                context,
+                totalCount,
+                isLoading: profileState.isLoading && profileState.meta == null,
+              ),
               const SizedBox(height: 18),
               if (profileState.isLoading && profiles.isEmpty)
                 _buildWebLoadingGrid()
@@ -774,14 +798,20 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                 border: Border.all(color: const Color(0xFFD6A34A).withValues(alpha: 0.5)),
               ),
               child: Text(
-                '$totalCount પ્રોફાઇલ',
+                profileState.isLoading && profileState.meta == null
+                    ? '... પ્રોફાઇલ'
+                    : '$totalCount પ્રોફાઇલ',
                 style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF101B36)),
               ),
             ),
           ],
         ),
         const SizedBox(height: 12),
-        _buildWebActiveFiltersBar(context, totalCount),
+        _buildWebActiveFiltersBar(
+          context,
+          totalCount,
+          isLoading: profileState.isLoading && profileState.meta == null,
+        ),
         const SizedBox(height: 16),
         if (profileState.isLoading && profiles.isEmpty)
           _buildWebLoadingGrid()
@@ -923,6 +953,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
               _buildSidebarMaritalChip('અપરિણીત (Never Married)', 'NEVER_MARRIED'),
               _buildSidebarMaritalChip('પરિણીત (Married)', 'MARRIED'),
               _buildSidebarMaritalChip('છૂટાછેડા (Divorced)', 'DIVORCED'),
+              _buildSidebarMaritalChip('છૂટાછેડા પ્રક્રિયા (Awaiting Divorce)', 'SEPARATED'),
               _buildSidebarMaritalChip('વિધુર / વિધવા (Widowed)', 'WIDOWED'),
             ],
           ),
@@ -1085,18 +1116,24 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
     );
   }
 
-  Widget _buildWebActiveFiltersBar(BuildContext context, int count) {
+  Widget _buildWebActiveFiltersBar(
+    BuildContext context,
+    int count, {
+    bool isLoading = false,
+  }) {
     final hasSearch = _searchController.text.trim().isNotEmpty;
     final hasGender = _selectedGender != 'ALL';
     final hasMarital = _selectedMaritalStatus != 'ALL';
     final hasAge = _ageRange.start > 18 || _ageRange.end < 60;
     final hasDistrict = _selectedDistrict != null;
+    final hasTaluka = _selectedTaluka != null;
     final hasPargana = _selectedPargana != null;
     final hasEducation = _selectedEducation != null;
     final hasOccupation = _selectedOccupation != null;
     final hasReligion = _selectedReligion != null;
     final hasIncome = _selectedAnnualIncome != null;
     final hasMotherTongue = _selectedMotherTongue != null;
+    final hasBloodGroup = _selectedBloodGroup != null;
     final hasAbroad = _selectedIsAbroad != null;
     final hasPwbd = _selectedPwbdCategory != null;
     final hasFilters = hasSearch ||
@@ -1104,12 +1141,14 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
         hasMarital ||
         hasAge ||
         hasDistrict ||
+        hasTaluka ||
         hasPargana ||
         hasEducation ||
         hasOccupation ||
         hasReligion ||
         hasIncome ||
         hasMotherTongue ||
+        hasBloodGroup ||
         hasAbroad ||
         hasPwbd;
 
@@ -1123,7 +1162,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
       child: Row(
         children: [
           Text(
-            'કુલ ઉમેદવારો: $count',
+            isLoading ? 'કુલ ઉમેદવારો: ...' : 'કુલ ઉમેદવારો: $count',
             style: const TextStyle(
               fontSize: 13.5,
               fontWeight: FontWeight.bold,
@@ -1165,6 +1204,14 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                         'જિલ્લો: $_selectedDistrict',
                         () {
                           setState(() => _selectedDistrict = null);
+                          _applyActiveFilters();
+                        },
+                      ),
+                    if (hasTaluka)
+                      _buildActiveFilterTag(
+                        'તાલુકો: $_selectedTaluka',
+                        () {
+                          setState(() => _selectedTaluka = null);
                           _applyActiveFilters();
                         },
                       ),
@@ -1213,6 +1260,14 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                         'ભાષા: $_selectedMotherTongue',
                         () {
                           setState(() => _selectedMotherTongue = null);
+                          _applyActiveFilters();
+                        },
+                      ),
+                    if (hasBloodGroup)
+                      _buildActiveFilterTag(
+                        'બ્લડ ગ્રુપ: $_selectedBloodGroup',
+                        () {
+                          setState(() => _selectedBloodGroup = null);
                           _applyActiveFilters();
                         },
                       ),
@@ -1819,11 +1874,13 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
       _selectedMaritalStatus = 'ALL';
       _ageRange = const RangeValues(18, 60);
       _selectedDistrict = null;
+      _selectedTaluka = null;
       _selectedPargana = null;
       _selectedEducation = null;
       _selectedReligion = null;
       _selectedAnnualIncome = null;
       _selectedMotherTongue = null;
+      _selectedBloodGroup = null;
       _selectedIsAbroad = null;
       _selectedPwbdCategory = null;
       _selectedOccupation = null;
@@ -1834,12 +1891,14 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
 
   bool get _hasExtraAdvancedFilters =>
       _selectedDistrict != null ||
+      _selectedTaluka != null ||
       _selectedPargana != null ||
       _selectedEducation != null ||
       _selectedOccupation != null ||
       _selectedReligion != null ||
       _selectedAnnualIncome != null ||
       _selectedMotherTongue != null ||
+      _selectedBloodGroup != null ||
       _selectedIsAbroad != null ||
       _selectedPwbdCategory != null ||
       _selectedMaritalStatus != 'ALL' ||
@@ -1857,6 +1916,11 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
           if (_selectedDistrict != null)
             _buildActiveFilterTag('જિલ્લો: $_selectedDistrict', () {
               setState(() => _selectedDistrict = null);
+              _applyActiveFilters();
+            }),
+          if (_selectedTaluka != null)
+            _buildActiveFilterTag('તાલુકો: $_selectedTaluka', () {
+              setState(() => _selectedTaluka = null);
               _applyActiveFilters();
             }),
           if (_selectedPargana != null)
@@ -1887,6 +1951,11 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
           if (_selectedMotherTongue != null)
             _buildActiveFilterTag('ભાષા: $_selectedMotherTongue', () {
               setState(() => _selectedMotherTongue = null);
+              _applyActiveFilters();
+            }),
+          if (_selectedBloodGroup != null)
+            _buildActiveFilterTag('બ્લડ ગ્રુપ: $_selectedBloodGroup', () {
+              setState(() => _selectedBloodGroup = null);
               _applyActiveFilters();
             }),
           if (_selectedIsAbroad != null)
@@ -2679,7 +2748,9 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          '$title • $count પ્રોફાઇલ ઉપલબ્ધ',
+                          isLoading && count == 0
+                              ? '$title • લોડ થઈ રહ્યું છે...'
+                              : '$title • $count પ્રોફાઇલ ઉપલબ્ધ',
                           style: const TextStyle(
                             color: Color(0xFF00382E),
                             fontWeight: FontWeight.w700,
@@ -3189,6 +3260,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
         String tempGender = _selectedGender;
         String tempMaritalStatus = _selectedMaritalStatus;
         RangeValues tempAgeRange = _ageRange;
+        bool clearAllExtraFilters = false;
 
         return StatefulBuilder(
           builder: (ctx, setSheetState) {
@@ -3249,6 +3321,7 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                               tempGender = 'ALL';
                               tempMaritalStatus = 'ALL';
                               tempAgeRange = const RangeValues(18, 60);
+                              clearAllExtraFilters = true;
                             });
                           },
                           child: const Text('રીસેટ (Reset)', style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
@@ -3381,6 +3454,11 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                           onTap: () => setSheetState(() => tempMaritalStatus = 'DIVORCED'),
                         ),
                         _buildChoiceChipItem(
+                          label: 'છૂટાછેડા પ્રક્રિયા (Awaiting Divorce)',
+                          isSelected: tempMaritalStatus == 'SEPARATED',
+                          onTap: () => setSheetState(() => tempMaritalStatus = 'SEPARATED'),
+                        ),
+                        _buildChoiceChipItem(
                           label: 'વિધવા / વિધુર (Widowed)',
                           isSelected: tempMaritalStatus == 'WIDOWED',
                           onTap: () => setSheetState(() => tempMaritalStatus = 'WIDOWED'),
@@ -3457,6 +3535,20 @@ class _SearchResultsScreenState extends ConsumerState<SearchResultsScreen> {
                                 _selectedGender = tempGender;
                                 _selectedMaritalStatus = tempMaritalStatus;
                                 _ageRange = tempAgeRange;
+                                if (clearAllExtraFilters) {
+                                  _selectedDistrict = null;
+                                  _selectedTaluka = null;
+                                  _selectedPargana = null;
+                                  _selectedEducation = null;
+                                  _selectedReligion = null;
+                                  _selectedAnnualIncome = null;
+                                  _selectedMotherTongue = null;
+                                  _selectedBloodGroup = null;
+                                  _selectedIsAbroad = null;
+                                  _selectedPwbdCategory = null;
+                                  _selectedOccupation = null;
+                                  _searchController.clear();
+                                }
                               });
                               _applyActiveFilters();
                             },

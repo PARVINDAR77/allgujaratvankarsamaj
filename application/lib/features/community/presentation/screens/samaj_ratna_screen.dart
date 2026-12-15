@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../shared/utils/location_filter_helper.dart';
 import '../../providers/samaj_ratna_provider.dart';
 import '../../../home/presentation/providers/view_badge.dart';
 import '../../../home/presentation/providers/views_provider.dart';
@@ -2191,6 +2192,9 @@ class _SamajRatnaScreenState extends ConsumerState<SamajRatnaScreen> {
             !text.contains('પ્રણેતા') &&
             !text.contains('નેતા') &&
             !text.contains('ધારાસભ્ય') &&
+            !text.contains('સમાજ') &&
+            !text.contains('leader') &&
+            !text.contains('social') &&
             !text.contains('reform')) {
           return false;
         }
@@ -2199,6 +2203,8 @@ class _SamajRatnaScreenState extends ConsumerState<SamajRatnaScreen> {
             !text.contains('વિદ્યા') &&
             !text.contains('પ્રોફેસર') &&
             !text.contains('છાત્રાલય') &&
+            !text.contains('professor') &&
+            !text.contains('teacher') &&
             !text.contains('education')) {
           return false;
         }
@@ -2207,6 +2213,8 @@ class _SamajRatnaScreenState extends ConsumerState<SamajRatnaScreen> {
             !text.contains('દાતા') &&
             !text.contains('ટ્રસ્ટ') &&
             !text.contains('શ્રેષ્ઠી') &&
+            !text.contains('trust') &&
+            !text.contains('donor') &&
             !text.contains('philanthrop')) {
           return false;
         }
@@ -2216,25 +2224,22 @@ class _SamajRatnaScreenState extends ConsumerState<SamajRatnaScreen> {
             !text.contains('સર્જન') &&
             !text.contains('હોસ્પિટલ') &&
             !text.contains('ડોક્ટર') &&
+            !text.contains('doctor') &&
+            !text.contains('hospital') &&
+            !text.contains('medical') &&
             !text.contains('health')) {
           return false;
         }
       }
 
-      // Search query filter
-      if (_searchQuery.trim().isNotEmpty) {
-        final q = _searchQuery.toLowerCase();
-        final matchName = item.name.toLowerCase().contains(q);
-        final matchGuj = item.gujaratiName?.toLowerCase().contains(q) ?? false;
-        final matchDesig = item.designation?.toLowerCase().contains(q) ?? false;
-        final matchDesc = item.description?.toLowerCase().contains(q) ?? false;
-        final matchYear = item.year?.toLowerCase().contains(q) ?? false;
-        if (!matchName && !matchGuj && !matchDesig && !matchDesc && !matchYear) {
-          return false;
-        }
-      }
-
-      return true;
+      // Search query filter (trimmed, case-insensitive, multi-token)
+      return LocationFilterHelper.matchesSearchQuery(_searchQuery, [
+        item.name,
+        item.gujaratiName,
+        item.designation,
+        item.description,
+        item.year,
+      ]);
     }).toList();
   }
 }

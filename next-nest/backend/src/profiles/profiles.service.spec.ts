@@ -3,7 +3,11 @@ import { Gender, MaritalStatus, ProfileStatus, Role } from "@prisma/client";
 import { ProfilesService } from "./profiles.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { Gender as QueryGender } from "../common/enums/profile.enums";
-import { normalizeGender } from "./dto/normalize-profile.helper";
+import {
+  expandDistrictAliases,
+  normalizeGender,
+  normalizeMaritalStatus,
+} from "./dto/normalize-profile.helper";
 
 describe("ProfilesService Privacy Boundary Tests", () => {
   let service: ProfilesService;
@@ -587,6 +591,71 @@ describe("ProfilesService Privacy Boundary Tests", () => {
       expect(normalizeGender("યુવક")).toBe(Gender.MALE);
       expect(normalizeGender("છોકરો")).toBe(Gender.MALE);
       expect(normalizeGender("દીકરો")).toBe(Gender.MALE);
+    });
+
+    it("MUST normalize Awaiting Divorce to SEPARATED (not DIVORCED)", () => {
+      expect(normalizeMaritalStatus("Awaiting Divorce (છૂટાછેડા પ્રક્રિયા)")).toBe(
+        MaritalStatus.SEPARATED,
+      );
+      expect(normalizeMaritalStatus("Divorced (છૂટાછેડા થયેલ)")).toBe(
+        MaritalStatus.DIVORCED,
+      );
+      expect(normalizeMaritalStatus("Never Married (અપરિણીત)")).toBe(
+        MaritalStatus.NEVER_MARRIED,
+      );
+      expect(normalizeMaritalStatus("Any")).toBeUndefined();
+    });
+
+    it("MUST expand slash-separated multi-district filters like 'Kheda / Anand (ખેડા / આણંદ)'", async () => {
+      const aliases = expandDistrictAliases("Kheda / Anand (ખેડા / આણંદ)");
+      expect(aliases).toEqual(
+        expect.arrayContaining(["Kheda", "Anand", "ખેડા", "આણંદ"]),
+      );
+
+      prisma.matrimonialProfile.count.mockResolvedValue(5);
+      prisma.matrimonialProfile.findMany.mockResolvedValue([mockTargetProfile]);
+
+      await service.getProfiles({
+        page: 1,
+        limit: 15,
+        district: "Kheda / Anand (ખેડા / આણંદ)",
+        taluka: "Idar (ઇડર)",
+      } as any);
+
+      const countArg = prisma.matrimonialProfile.count.mock.calls[0][0];
+      expect(countArg.where.AND).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            OR: expect.arrayContaining([
+              { state: { contains: "Kheda" } },
+              { state: { contains: "Anand" } },
+              { city: { contains: "ખેડા" } },
+              { city: { contains: "આણંદ" } },
+            ]),
+          }),
+          expect.objectContaining({
+            OR: expect.arrayContaining([{ city: { contains: "Idar" } }]),
+          }),
+        ]),
+      );
+    });
+
+    it("MUST distinguish BUSINESS occupationCategory from combined PRIVATE_BUSINESS", async () => {
+      prisma.matrimonialProfile.count.mockResolvedValue(3);
+      prisma.matrimonialProfile.findMany.mockResolvedValue([mockTargetProfile]);
+
+      await service.getProfiles({
+        page: 1,
+        limit: 15,
+        occupationCategory: "BUSINESS",
+        showInMatrimony: true,
+      });
+
+      const countArg = prisma.matrimonialProfile.count.mock.calls[0][0];
+      const serialized = JSON.stringify(countArg.where.AND);
+      expect(serialized).toContain("Business");
+      expect(serialized).toContain("businessIndustry");
+      expect(serialized).not.toContain('"contains":"Private"');
     });
   });
 });

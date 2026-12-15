@@ -379,8 +379,71 @@ let AuthService = AuthService_1 = class AuthService {
             isVerified,
             hasProfile,
         };
-        const expiresIn = this.configService.get("JWT_EXPIRES_IN", "1d");
-        const accessToken = this.jwtService.sign(payload);
+        const isMobileUserSession = dto.clientPlatform === "mobile" && user.role === client_1.Role.USER;
+        const expiresIn = isMobileUserSession
+            ? this.configService.get("JWT_MOBILE_EXPIRES_IN", "365d")
+            : this.configService.get("JWT_EXPIRES_IN", "1d");
+        const accessToken = isMobileUserSession
+            ? this.jwtService.sign(payload, { expiresIn })
+            : this.jwtService.sign(payload);
+        const { passwordHash: _, ...safeUser } = user;
+        return {
+            accessToken,
+            user: {
+                ...safeUser,
+                permissions: parsedPermissions,
+                isVerified,
+                hasProfile,
+                profileStatus: profile?.status ?? (hasProfile ? "PENDING" : "NOT_CREATED"),
+            },
+            tokenType: "Bearer",
+            expiresIn,
+        };
+    }
+    async refreshMobileSession(userId) {
+        const user = await this.usersService.findById(userId);
+        if (!user) {
+            throw new common_1.UnauthorizedException("User not found");
+        }
+        if (user.status !== client_1.Status.ACTIVE) {
+            throw new common_1.UnauthorizedException("Your account is not active.");
+        }
+        if (user.role !== client_1.Role.USER) {
+            throw new common_1.ForbiddenException("Long-lived mobile sessions are only available for member accounts.");
+        }
+        const profile = await this.prisma.matrimonialProfile.findUnique({
+            where: { userId: user.id },
+        });
+        const isStub = profile &&
+            profile.firstName === "User" &&
+            profile.lastName === "Member" &&
+            !profile.religion &&
+            !profile.education &&
+            !profile.caste;
+        const hasProfile = profile !== null && !isStub;
+        const isVerified = hasProfile &&
+            profile?.isVerified === true &&
+            profile?.status === client_1.ProfileStatus.APPROVED;
+        let parsedPermissions = [];
+        try {
+            if (user.permissions) {
+                parsedPermissions =
+                    typeof user.permissions === "string"
+                        ? JSON.parse(user.permissions)
+                        : user.permissions;
+            }
+        }
+        catch (_) { }
+        const payload = {
+            sub: user.id,
+            email: user.email,
+            role: user.role,
+            permissions: parsedPermissions,
+            isVerified,
+            hasProfile,
+        };
+        const expiresIn = this.configService.get("JWT_MOBILE_EXPIRES_IN", "365d");
+        const accessToken = this.jwtService.sign(payload, { expiresIn });
         const { passwordHash: _, ...safeUser } = user;
         return {
             accessToken,

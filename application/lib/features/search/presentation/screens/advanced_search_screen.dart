@@ -26,9 +26,10 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
   late String _lookingFor;
   String _maritalStatus = 'Any';
   String _ageRange = 'Any';
-  String _height = 'Any';
+  String _bloodGroup = 'Any';
   String _pargana = 'Any';
   String _livingIn = 'Any';
+  String _taluka = 'Any';
   String _education = 'Any';
   String _studyingAbroad = 'Any';
   String _occupation = 'Any';
@@ -117,6 +118,8 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
     }
 
     final district = cleanOption(_livingIn)?.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
+    final taluka = cleanOption(_taluka)?.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
+    final bloodGroup = cleanOption(_bloodGroup);
     final pargana = cleanOption(_pargana);
     final education = cleanOption(_education);
     final religion = cleanOption(_religion);
@@ -141,6 +144,8 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
       if (minAge != null) 'minAge': minAge.toString(),
       if (maxAge != null) 'maxAge': maxAge.toString(),
       if (district != null && district.isNotEmpty) 'district': district,
+      if (taluka != null && taluka.isNotEmpty) 'taluka': taluka,
+      if (bloodGroup != null && bloodGroup.isNotEmpty) 'bloodGroup': bloodGroup,
       if (pargana != null) 'pargana': pargana,
       if (education != null) 'education': education,
       if (occCat != null) 'occupationCategory': occCat,
@@ -155,20 +160,46 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
     context.push(uri.toString());
   }
 
+  void _resetForm() {
+    setState(() {
+      _maritalStatus = 'Any';
+      _ageRange = 'Any';
+      _bloodGroup = 'Any';
+      _pargana = 'Any';
+      _livingIn = 'Any';
+      _taluka = 'Any';
+      _education = 'Any';
+      _studyingAbroad = 'Any';
+      _occupation = 'Any';
+      _religion = 'Any';
+      _income = 'Any';
+      _motherTongue = 'Any';
+      _pwbdCategory = 'Any';
+      _idSearchController.clear();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final masterData = ref.watch(masterDataProvider);
     final isGroom = _lookingFor == 'Groom';
 
-    // Resolve districts cleanly from master data or app data
-    final List<String> availableDistricts = masterData.gujaratDistricts.keys
+    // Resolve districts & talukas cleanly from master data or app data
+    final Map<String, List<String>> districtMap = masterData.gujaratDistricts.keys
+            .where((k) => k != 'Select District' && k.trim().isNotEmpty)
+            .isNotEmpty
+        ? masterData.gujaratDistricts
+        : AppData.gujaratDistricts;
+
+    final List<String> availableDistricts = districtMap.keys
         .where((k) => k != 'Select District' && k.trim().isNotEmpty)
         .toList();
-    if (availableDistricts.isEmpty) {
-      availableDistricts.addAll(
-        AppData.gujaratDistricts.keys.where((k) => k != 'Select District'),
-      );
-    }
+
+    final List<String> availableTalukas = _livingIn != 'Any'
+        ? (districtMap[_livingIn] ?? const <String>[])
+            .where((t) => t != 'Select Taluka' && t.trim().isNotEmpty)
+            .toList()
+        : const <String>[];
 
     // Resolve degrees cleanly
     final List<String> availableDegrees = masterData.educationDegrees
@@ -479,12 +510,40 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: _buildSafeDropdown(
-                          'લંબાઈ (Height)',
-                          _height,
-                          ['Any', "Below 5'0\"", "5'0\" to 5'5\"", "5'6\" to 6'0\"", "Above 6'0\""],
-                          Icons.height_rounded,
+                          'બ્લડ ગ્રુપ (Blood Group)',
+                          _bloodGroup,
+                          ['Any', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'],
+                          Icons.bloodtype_rounded,
                           const Color(0xFF008272),
-                          (v) => setState(() => _height = v!),
+                          (v) => setState(() => _bloodGroup = v!),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildSafeDropdown(
+                          'રહેઠાણ જિલ્લો (Living District)',
+                          _livingIn,
+                          ['Any', ...availableDistricts],
+                          Icons.location_on_rounded,
+                          const Color(0xFFC2185B),
+                          (v) => setState(() {
+                            _livingIn = v!;
+                            _taluka = 'Any';
+                          }),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _buildSafeDropdown(
+                          'તાલુકો (Taluka)',
+                          availableTalukas.contains(_taluka) ? _taluka : 'Any',
+                          ['Any', ...availableTalukas],
+                          Icons.location_city_rounded,
+                          const Color(0xFF006D77),
+                          (v) => setState(() => _taluka = v!),
                         ),
                       ),
                     ],
@@ -504,20 +563,6 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: _buildSafeDropdown(
-                          'રહેઠાણ જિલ્લો (Living District)',
-                          _livingIn,
-                          ['Any', ...availableDistricts],
-                          Icons.location_on_rounded,
-                          const Color(0xFFC2185B),
-                          (v) => setState(() => _livingIn = v!),
-                        ),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _buildSafeDropdown(
                           'શિક્ષણ (Education)',
                           _education,
                           ['Any', ...availableDegrees],
@@ -526,7 +571,10 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
                           (v) => setState(() => _education = v!),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                    ],
+                  ),
+                  Row(
+                    children: [
                       Expanded(
                         child: _buildSafeDropdown(
                           'વિદેશમાં અભ્યાસ? (Studying Abroad)',
@@ -537,10 +585,7 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
                           (v) => setState(() => _studyingAbroad = v!),
                         ),
                       ),
-                    ],
-                  ),
-                  Row(
-                    children: [
+                      const SizedBox(width: 12),
                       Expanded(
                         child: _buildSafeDropdown(
                           'વ્યવસાય (Occupation)',
@@ -559,7 +604,10 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
                           (v) => setState(() => _occupation = v!),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                    ],
+                  ),
+                  Row(
+                    children: [
                       Expanded(
                         child: _buildSafeDropdown(
                           'ધર્મ (Religion)',
@@ -570,10 +618,7 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
                           (v) => setState(() => _religion = v!),
                         ),
                       ),
-                    ],
-                  ),
-                  Row(
-                    children: [
+                      const SizedBox(width: 12),
                       Expanded(
                         child: _buildSafeDropdown(
                           'વાર્ષિક આવક (Yearly Income)',
@@ -584,7 +629,10 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
                           (v) => setState(() => _income = v!),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                    ],
+                  ),
+                  Row(
+                    children: [
                       Expanded(
                         child: _buildSafeDropdown(
                           'માતૃભાષા (Mother Tongue)',
@@ -595,10 +643,7 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
                           (v) => setState(() => _motherTongue = v!),
                         ),
                       ),
-                    ],
-                  ),
-                  Row(
-                    children: [
+                      const SizedBox(width: 12),
                       Expanded(
                         child: _buildSafeDropdown(
                           'દિવ્યાંગતા (PwBD Category)',
@@ -628,51 +673,76 @@ class _AdvancedSearchScreenState extends ConsumerState<AdvancedSearchScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Royal Peacock Jewel Search Button
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: _executeSearch,
-                      borderRadius: BorderRadius.circular(28),
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF005652), Color(0xFF00292B)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
+                  // Action Row: Reset + Royal Peacock Jewel Search Button
+                  Row(
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: _resetForm,
+                        icon: const Icon(Icons.refresh_rounded, size: 18, color: Color(0xFF006D77)),
+                        label: const Text(
+                          'રીસેટ',
+                          style: TextStyle(
+                            color: Color(0xFF006D77),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13.5,
                           ),
-                          borderRadius: BorderRadius.circular(28),
-                          border: Border.all(color: const Color(0xFFFFDF73), width: 2.0),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Colors.black45,
-                              blurRadius: 6,
-                              offset: Offset(0, 3),
-                            ),
-                          ],
                         ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.search_rounded, color: Color(0xFFFFD700), size: 22),
-                            SizedBox(width: 8),
-                            Text(
-                              'Search Profiles (ઉમેદવાર શોધો)',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 0.3,
-                              ),
-                            ),
-                            SizedBox(width: 6),
-                            Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFFFFD700), size: 14),
-                          ],
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          side: const BorderSide(color: Color(0xFFD4AF37), width: 1.6),
+                          backgroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
                         ),
                       ),
-                    ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            onTap: _executeSearch,
+                            borderRadius: BorderRadius.circular(28),
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [Color(0xFF005652), Color(0xFF00292B)],
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                ),
+                                borderRadius: BorderRadius.circular(28),
+                                border: Border.all(color: const Color(0xFFFFDF73), width: 2.0),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Colors.black45,
+                                    blurRadius: 6,
+                                    offset: Offset(0, 3),
+                                  ),
+                                ],
+                              ),
+                              child: const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.search_rounded, color: Color(0xFFFFD700), size: 22),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Search Profiles (ઉમેદવાર શોધો)',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.bold,
+                                      letterSpacing: 0.3,
+                                    ),
+                                  ),
+                                  SizedBox(width: 6),
+                                  Icon(Icons.arrow_forward_ios_rounded, color: Color(0xFFFFD700), size: 14),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

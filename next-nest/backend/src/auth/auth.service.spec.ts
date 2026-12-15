@@ -28,6 +28,7 @@ describe("AuthService Security & Regression Tests", () => {
 
   beforeEach(async () => {
     usersService = {
+      findById: jest.fn(),
       findByEmail: jest.fn(),
       findByPhone: jest.fn(),
       createUser: jest.fn(),
@@ -609,6 +610,126 @@ describe("AuthService Security & Regression Tests", () => {
       } finally {
         if (fs.existsSync(tmpStateFile)) fs.unlinkSync(tmpStateFile);
       }
+    });
+  });
+
+  describe("Mobile-only one-time persistent session", () => {
+    it("MUST issue 365d token when regular USER logs in from mobile", async () => {
+      const mobileUser = {
+        id: "mobile-user-1",
+        email: "mobile@vankarsamaj.org",
+        phone: "9876543211",
+        passwordHash: storedHash,
+        role: Role.USER,
+        status: Status.ACTIVE,
+      };
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(mobileUser);
+      prismaService.matrimonialProfile.findUnique.mockResolvedValue(null);
+
+      const res = await authService.login({
+        email: mobileUser.email,
+        password: validPlainPassword,
+        clientPlatform: "mobile",
+      });
+
+      expect(res.expiresIn).toBe("365d");
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ sub: mobileUser.id, role: Role.USER }),
+        { expiresIn: "365d" },
+      );
+    });
+
+    it("MUST keep standard 1d token on web login", async () => {
+      const webUser = {
+        id: "web-user-1",
+        email: "web@vankarsamaj.org",
+        phone: "9876543212",
+        passwordHash: storedHash,
+        role: Role.USER,
+        status: Status.ACTIVE,
+      };
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(webUser);
+      prismaService.matrimonialProfile.findUnique.mockResolvedValue(null);
+
+      const res = await authService.login({
+        email: webUser.email,
+        password: validPlainPassword,
+        clientPlatform: "web",
+      });
+
+      expect(res.expiresIn).toBe("1d");
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ sub: webUser.id, role: Role.USER }),
+      );
+    });
+
+    it("MUST NEVER grant 365d token to ADMIN accounts even with clientPlatform='mobile'", async () => {
+      const adminUser = {
+        id: "admin-1",
+        email: "admin@vankarsamaj.org",
+        phone: "9876543213",
+        passwordHash: storedHash,
+        role: Role.ADMIN,
+        status: Status.ACTIVE,
+      };
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(adminUser);
+      prismaService.matrimonialProfile.findUnique.mockResolvedValue(null);
+
+      const res = await authService.login({
+        email: adminUser.email,
+        password: validPlainPassword,
+        clientPlatform: "mobile",
+      });
+
+      expect(res.expiresIn).toBe("1d");
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ sub: adminUser.id, role: Role.ADMIN }),
+      );
+    });
+
+    it("MUST renew 365d mobile token via refreshMobileSession for active USER", async () => {
+      const mobileUser = {
+        id: "mobile-user-2",
+        email: "mobile2@vankarsamaj.org",
+        phone: "9876543214",
+        passwordHash: storedHash,
+        role: Role.USER,
+        status: Status.ACTIVE,
+      };
+      (usersService.findById as jest.Mock).mockResolvedValue(mobileUser);
+      prismaService.matrimonialProfile.findUnique.mockResolvedValue({
+        id: "prof-1",
+        firstName: "Bhavik",
+        lastName: "Patel",
+        religion: "Hindu",
+        isVerified: true,
+        status: ProfileStatus.APPROVED,
+      });
+
+      const res = await authService.refreshMobileSession(mobileUser.id);
+
+      expect(res.expiresIn).toBe("365d");
+      expect(res.accessToken).toBe("mocked.jwt.token");
+      expect(res.user.isVerified).toBe(true);
+      expect(res.user.hasProfile).toBe(true);
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ sub: mobileUser.id, isVerified: true, hasProfile: true }),
+        { expiresIn: "365d" },
+      );
+    });
+
+    it("MUST reject refreshMobileSession for non-USER admin roles", async () => {
+      const adminUser = {
+        id: "admin-2",
+        email: "admin2@vankarsamaj.org",
+        passwordHash: storedHash,
+        role: Role.SUPER_ADMIN,
+        status: Status.ACTIVE,
+      };
+      (usersService.findById as jest.Mock).mockResolvedValue(adminUser);
+
+      await expect(authService.refreshMobileSession(adminUser.id)).rejects.toThrow();
+      expect(jwtService.sign).not.toHaveBeenCalled();
     });
   });
 });

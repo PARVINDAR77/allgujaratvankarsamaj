@@ -55,9 +55,27 @@ final authRouterListenableProvider = Provider<AuthRouterListenable>((ref) {
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final authListenable = ref.watch(authRouterListenableProvider);
+  final preHydratedAuth = ref.read(initialAuthStateProvider);
+
+  // Mobile-only one-time login: if already authenticated at startup on mobile (!kIsWeb),
+  // start directly on the member destination so /login never appears or flashes.
+  // Website (kIsWeb) always keeps standard initialLocation: '/login'.
+  String resolvedInitialLocation = '/login';
+  if (!kIsWeb && preHydratedAuth != null && preHydratedAuth.isAuthenticated) {
+    final user = preHydratedAuth.user;
+    final isVerified = user?.isVerified ?? false;
+    final hasProfile = (user?.hasProfile ?? false) || isVerified;
+    if (isVerified) {
+      resolvedInitialLocation = '/main-poster';
+    } else if (hasProfile) {
+      resolvedInitialLocation = '/profile-under-review';
+    } else {
+      resolvedInitialLocation = '/profile/create';
+    }
+  }
 
   return GoRouter(
-    initialLocation: '/login',
+    initialLocation: resolvedInitialLocation,
     refreshListenable: authListenable,
     redirect: (context, state) {
       final authState = ref.read(authNotifierProvider);
@@ -131,9 +149,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return '/main-poster';
         }
 
-        // Fail-safe 3: If candidate has a profile and is on login/register:
+        // Fail-safe 3: If candidate is already authenticated and on login/register:
         if (isLoggingIn) {
-          return isVerified ? '/main-poster' : '/profile-under-review';
+          return isVerified
+              ? '/main-poster'
+              : (hasProfile ? '/profile-under-review' : '/profile/create');
         }
 
         // If candidate has not yet created their profile:
@@ -484,11 +504,13 @@ SearchResultsScreen _buildSearchResultsFromUri(Uri uri) {
   final minAge = int.tryParse(qp['minAge'] ?? qp['ageMin'] ?? '');
   final maxAge = int.tryParse(qp['maxAge'] ?? qp['ageMax'] ?? '');
   final district = qp['district'] ?? qp['districtId'];
+  final taluka = qp['taluka'] ?? qp['talukaId'];
   final pargana = qp['pargana'];
   final education = qp['education'];
   final religion = qp['religion'];
   final annualIncome = qp['annualIncome'];
   final motherTongue = qp['motherTongue'];
+  final bloodGroup = qp['bloodGroup'];
   final isAbroadRaw = qp['isAbroad']?.trim().toLowerCase();
   final bool? isAbroad = isAbroadRaw == 'true'
       ? true
@@ -503,11 +525,13 @@ SearchResultsScreen _buildSearchResultsFromUri(Uri uri) {
     initialMinAge: minAge,
     initialMaxAge: maxAge,
     initialDistrict: district,
+    initialTaluka: taluka,
     initialPargana: pargana,
     initialEducation: education,
     initialReligion: religion,
     initialAnnualIncome: annualIncome,
     initialMotherTongue: motherTongue,
+    initialBloodGroup: bloodGroup,
     initialIsAbroad: isAbroad,
     initialPwbdCategory: pwbdCategory,
     initialOccupation: occ,

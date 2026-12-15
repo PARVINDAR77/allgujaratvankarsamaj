@@ -20,6 +20,8 @@ export declare class BaseProfileQueryDto {
     districtId?: string;
     district?: string;
     talukaId?: string;
+    taluka?: string;
+    bloodGroup?: string;
     occupationCategory?: string;
     verification?: VerificationStatus;
     status?: ProfileStatus;
