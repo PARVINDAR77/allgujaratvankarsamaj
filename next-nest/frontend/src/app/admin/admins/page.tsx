@@ -148,6 +148,15 @@ const ADMIN_SECTIONS_CATALOG: SectionDef[] = [
     route: "/admin/advertisements",
   },
   {
+    key: "notifications",
+    name: "Broadcast Notifications",
+    gujarati: "સંદેશાઓ અને નોટિફિકેશન",
+    icon: "🔔",
+    category: "Content & Management",
+    description: "Compose and manage broadcast notifications inside the admin panel",
+    route: "/admin/notifications",
+  },
+  {
     key: "reports",
     name: "Reports & Grievances",
     gujarati: "ફરિયાદ નિવારણ અને રિપોર્ટ્સ",

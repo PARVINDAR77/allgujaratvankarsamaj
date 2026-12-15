@@ -71,6 +71,7 @@ export const PermissionToSectionMap: Record<Permission, AdminSection[]> = {
     AdminSection.PAVAN_PRERNADATA,
     AdminSection.SAMAJ_SUPER_STARS,
     AdminSection.SAMAJ_RATNA,
+    AdminSection.NOTIFICATIONS,
   ],
   [Permission.CONTENT_MANAGE]: [
     AdminSection.ADVERTISEMENTS,
@@ -80,6 +81,7 @@ export const PermissionToSectionMap: Record<Permission, AdminSection[]> = {
     AdminSection.PAVAN_PRERNADATA,
     AdminSection.SAMAJ_SUPER_STARS,
     AdminSection.SAMAJ_RATNA,
+    AdminSection.NOTIFICATIONS,
   ],
   [Permission.AUDIT_READ]: [AdminSection.DASHBOARD, AdminSection.OTP_ANALYTICS],
   [Permission.STATISTICS_VIEW]: [AdminSection.DASHBOARD],

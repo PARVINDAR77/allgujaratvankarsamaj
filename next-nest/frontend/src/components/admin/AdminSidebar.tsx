@@ -61,6 +61,7 @@ const menuSections: MenuSection[] = [
     items: [
       { name: "Home Screen", href: "/admin/home-screen", icon: "📱", permissionKey: "home_screen" },
       { name: "Advertisements", href: "/admin/advertisements", icon: "📢", permissionKey: "advertisements" },
+      { name: "Notifications", href: "/admin/notifications", icon: "🔔", permissionKey: "notifications" },
       { name: "Reports", href: "/admin/reports", icon: "📈", permissionKey: "reports" },
       { name: "OTP & SMS Analytics", href: "/admin/otp-analytics", icon: "💬", permissionKey: "otp_analytics" },
       { name: "Settings", href: "/admin/settings", icon: "⚙️", permissionKey: "settings" },
