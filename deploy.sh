@@ -581,9 +581,11 @@ RewriteRule ^api/(.*)$ api_proxy.php [QSA,L]
 # Route /uploads/ to api_proxy.php as fallback
 RewriteRule ^uploads/(.*)$ api_proxy.php [QSA,L]
 
-# Privacy Policy & Account Deletion URLs for Google Play Console compliance
+# Privacy Policy, Child Safety Standards & Account Deletion URLs for Google Play Console compliance
 RewriteRule ^privacy-policy/?$ privacy-policy.html [L]
 RewriteRule ^privacy/?$ privacy-policy.html [L]
+RewriteRule ^child-safety-standards/?$ child-safety-standards.html [L]
+RewriteRule ^child-safety/?$ child-safety-standards.html [L]
 RewriteRule ^delete-account/?$ delete-account.html [L]
 RewriteRule ^account-deletion/?$ delete-account.html [L]
 RewriteRule ^delete-data/?$ delete-account.html [L]
@@ -649,6 +651,8 @@ if ! check_health "$API_DOMAIN/advertisements"; then
     echo "Γ¥î Public Advertisements API check failed!"
     HEALTH_FAIL=1
 fi
+
+check_health "https://allgujaratvankarsamaj.com/child-safety-standards" || true
 
 # ---------------------------------------------------------
 # Rollback Logic

@@ -53,7 +53,12 @@ class PrivacyPolicyScreen extends StatelessWidget {
                 content: 'You have the right to request the deletion of your account and personal data at any time by contacting the administration or using the account deletion feature if available.',
               ),
               _PolicySection(
-                title: '6. Changes to This Policy',
+                title: '6. Child Safety Standards & CSAE Policy',
+                content:
+                    'All Gujarat Vankar Samaj (developed by Emperor Smart Solutions) strictly prohibits Child Sexual Abuse and Exploitation (CSAE) and Child Sexual Abuse Material (CSAM). This platform is strictly for adults (18+). Users can report any safety or underage concern directly from any Candidate Profile or Chat screen using the Report / Safety Concern button, or by emailing our Child Safety Point of Contact at emperorsmartsolutions@gmail.com. Full published standards: https://allgujaratvankarsamaj.com/child-safety-standards',
+              ),
+              _PolicySection(
+                title: '7. Changes to This Policy',
                 content: 'We may update this privacy policy from time to time. Any changes will be posted on this page with a revised effective date.',
               ),
               SizedBox(height: 24),

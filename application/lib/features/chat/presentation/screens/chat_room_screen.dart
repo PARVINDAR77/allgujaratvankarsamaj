@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../../../../shared/models/chat_models.dart';
+import '../../../../shared/widgets/report_safety_dialog.dart';
 import '../../../match/providers/match_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../widgets/chat_media_bubble.dart';
@@ -695,9 +696,30 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                 case 'refuse':
                   _confirmRefuseConnection(displayName, chatState.interestId);
                   break;
+                case 'report':
+                  showReportSafetyDialog(
+                    context: context,
+                    ref: ref,
+                    targetProfileId: partnerProfile?['id']?.toString(),
+                    targetDisplayName: displayName,
+                  );
+                  break;
               }
             },
             itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'report',
+                child: Row(
+                  children: [
+                    Icon(Icons.flag_rounded, size: 20, color: Color(0xFFB91C1C)),
+                    SizedBox(width: 10),
+                    Text(
+                      'ફરિયાદ / સુરક્ષા રિપોર્ટ (Report / CSAE)',
+                      style: TextStyle(color: Color(0xFFB91C1C), fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
               if (chatState.isConnectionActive && chatState.interestId != null)
                 const PopupMenuItem(
                   value: 'refuse',

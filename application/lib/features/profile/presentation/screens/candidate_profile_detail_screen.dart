@@ -15,6 +15,7 @@ import '../../../match/providers/match_provider.dart';
 import '../../../home/presentation/widgets/web_home_header.dart';
 import '../../../home/presentation/widgets/web_home_footer.dart';
 import '../../../../shared/widgets/full_screen_image_viewer.dart';
+import '../../../../shared/widgets/report_safety_dialog.dart';
 
 class CandidateProfileDetailScreen extends ConsumerStatefulWidget {
   final ProfileModel? profile;
@@ -180,6 +181,17 @@ class _CandidateProfileDetailScreenState
             tooltip: isLiked ? 'પસંદ કરેલ લિસ્ટમાંથી દૂર કરો' : 'પસંદ કરો (Like Profile)',
             onPressed: () => ref.read(likedProfilesProvider.notifier).toggleLike(profile, context: context),
           ),
+          if (!isOwner)
+            IconButton(
+              icon: const Icon(Icons.flag_outlined, color: Color(0xFFFFD700)),
+              tooltip: 'Report / Safety Concern (ફરિયાદ / સુરક્ષા)',
+              onPressed: () => showReportSafetyDialog(
+                context: context,
+                ref: ref,
+                targetProfileId: profile.id,
+                targetDisplayName: profile.fullName,
+              ),
+            ),
         ],
       ),
       body: SingleChildScrollView(
@@ -1823,7 +1835,7 @@ class _CandidateProfileDetailScreenState
           child: Column(
             children: [
               // Top Breadcrumbs & Quick Action Bar
-              _buildWebBreadcrumbBar(context, profile, isLiked),
+              _buildWebBreadcrumbBar(context, profile, isLiked, isOwner),
 
               // Main Responsive Layout (Desktop 2-Column or Stacked)
               Center(
@@ -1883,7 +1895,7 @@ class _CandidateProfileDetailScreenState
     );
   }
 
-  Widget _buildWebBreadcrumbBar(BuildContext context, ProfileModel profile, bool isLiked) {
+  Widget _buildWebBreadcrumbBar(BuildContext context, ProfileModel profile, bool isLiked, bool isOwner) {
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
@@ -2005,6 +2017,28 @@ class _CandidateProfileDetailScreenState
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
               ),
+              if (!isOwner) ...[
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: () => showReportSafetyDialog(
+                    context: context,
+                    ref: ref,
+                    targetProfileId: profile.id,
+                    targetDisplayName: profile.fullName,
+                  ),
+                  icon: const Icon(Icons.flag_outlined, size: 16, color: Color(0xFFB91C1C)),
+                  label: const Text(
+                    'રિપોર્ટ (Report)',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Color(0xFFB91C1C)),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Color(0xFFFECACA)),
+                    backgroundColor: const Color(0xFFFEF2F2),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ],
             ],
           ),
         ),

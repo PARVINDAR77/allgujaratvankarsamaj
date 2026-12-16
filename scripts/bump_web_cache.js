@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const NEW_TAG = '20261215_mobile_onetime_login_all_filters_v91';
+const NEW_TAG = '20261216_child_safety_standards_v92';
 
 const htmlFiles = [
   path.join(__dirname, '../application/build/web/index.html'),

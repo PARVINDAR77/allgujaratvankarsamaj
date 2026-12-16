@@ -86,6 +86,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       final isPublicRoute = isLoggingIn ||
           location == '/' ||
           location == '/privacy-policy' ||
+          location == '/child-safety-standards' ||
+          location == '/child-safety' ||
           location == '/delete-account' ||
           location == '/privacy-contact' ||
           location.startsWith('/samaj-services') ||
@@ -240,6 +242,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/privacy-policy',
         name: 'privacy-policy',
+        builder: (context, state) => const PrivacyPolicyScreen(),
+      ),
+      GoRoute(
+        path: '/child-safety-standards',
+        name: 'child-safety-standards',
+        builder: (context, state) => const PrivacyPolicyScreen(),
+      ),
+      GoRoute(
+        path: '/child-safety',
+        name: 'child-safety',
         builder: (context, state) => const PrivacyPolicyScreen(),
       ),
       GoRoute(
