@@ -652,7 +652,7 @@ if ! check_health "$API_DOMAIN/advertisements"; then
     HEALTH_FAIL=1
 fi
 
-check_health "https://allgujaratvankarsamaj.com/child-safety-standards" || true
+check_health "https://allgujaratvankarsamaj.com/child-safety-standards/" || true
 
 # ---------------------------------------------------------
 # Rollback Logic

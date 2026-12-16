@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Child Safety Standards (CSAE Policy) - All Gujarat Vankar Samaj | Emperor Smart Solutions</title>
-  <meta name="description" content="Official Child Safety Standards and CSAE / CSAM Prevention Policy for All Gujarat Vankar Samaj (com.emperorsmartsolutions) developed by Emperor Smart Solutions.">
+  <meta name="description" content="Official Child Safety Standards and CSAE / CSAM Prevention Policy for All Gujarat Vankar Samaj (com.emperorsmartsolutions), developed by Emperor Smart Solutions.">
   <meta name="robots" content="index, follow">
   <link rel="icon" type="image/png" href="/favicon.png">
 
@@ -18,6 +18,7 @@
       --primary: #041026;
       --primary-light: #0d2247;
       --secondary: #D4AF37;
+      --secondary-light: #F8E7A2;
       --secondary-dark: #b89326;
       --danger: #B91C1C;
       --danger-bg: #FEF2F2;
@@ -27,8 +28,9 @@
       --text-main: #1E293B;
       --text-muted: #64748B;
       --border: #E2E8F0;
-      --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.08), 0 2px 4px -1px rgba(0,0,0,0.04);
-      --shadow-lg: 0 10px 25px -5px rgba(0,0,0,0.08), 0 8px 10px -6px rgba(0,0,0,0.04);
+      --shadow-sm: 0 2px 6px rgba(4, 16, 38, 0.05);
+      --shadow-md: 0 6px 16px -4px rgba(4, 16, 38, 0.08), 0 2px 6px -2px rgba(4, 16, 38, 0.04);
+      --shadow-lg: 0 14px 32px -8px rgba(4, 16, 38, 0.1), 0 6px 14px -6px rgba(4, 16, 38, 0.05);
     }
 
     * {
@@ -37,24 +39,29 @@
       padding: 0;
     }
 
+    html {
+      scroll-behavior: smooth;
+    }
+
     body {
       font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       background-color: var(--bg);
       color: var(--text-main);
-      line-height: 1.7;
+      line-height: 1.72;
       -webkit-font-smoothing: antialiased;
     }
 
+    /* Header */
     header {
-      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+      background: radial-gradient(circle at top center, #122b59 0%, var(--primary) 72%);
       color: white;
-      padding: 2.5rem 1.5rem 3.5rem;
+      padding: 3.25rem 1.5rem 5rem;
       position: relative;
       border-bottom: 4px solid var(--secondary);
     }
 
     .header-container {
-      max-width: 1000px;
+      max-width: 1040px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -66,48 +73,71 @@
       display: inline-flex;
       align-items: center;
       gap: 0.5rem;
-      background: rgba(212, 175, 55, 0.18);
-      border: 1px solid var(--secondary);
-      color: #F8E7A2;
-      padding: 0.35rem 1.1rem;
+      background: rgba(212, 175, 55, 0.16);
+      border: 1px solid rgba(212, 175, 55, 0.75);
+      color: var(--secondary-light);
+      padding: 0.4rem 1.15rem;
       border-radius: 9999px;
-      font-size: 0.85rem;
-      font-weight: 600;
-      letter-spacing: 0.5px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.6px;
       margin-bottom: 1.25rem;
       text-transform: uppercase;
     }
 
     h1 {
       font-family: 'Outfit', sans-serif;
-      font-size: 2.35rem;
-      font-weight: 700;
+      font-size: 2.5rem;
+      font-weight: 800;
       letter-spacing: -0.5px;
+      line-height: 1.18;
       margin-bottom: 0.5rem;
       color: #FFFFFF;
     }
 
     .subtitle-gujarati {
-      font-size: 1.2rem;
+      font-size: 1.18rem;
       color: var(--secondary);
-      font-weight: 600;
+      font-weight: 700;
       margin-bottom: 0.75rem;
+    }
+
+    .hero-desc {
+      color: #CBD5E1;
+      max-width: 680px;
+      font-size: 0.98rem;
+      margin-bottom: 1.35rem;
     }
 
     .meta-bar {
       display: flex;
       flex-wrap: wrap;
       justify-content: center;
-      gap: 1.25rem;
-      font-size: 0.9rem;
-      color: #CBD5E1;
-      margin-top: 0.75rem;
+      gap: 0.65rem;
+      margin-bottom: 1.75rem;
+    }
+
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #E2E8F0;
+      padding: 0.35rem 0.9rem;
+      border-radius: 9999px;
+      font-size: 0.84rem;
+      font-weight: 500;
+    }
+
+    .meta-pill strong {
+      color: var(--secondary-light);
+      font-weight: 700;
     }
 
     .header-actions {
       display: flex;
-      gap: 1rem;
-      margin-top: 1.75rem;
+      gap: 0.85rem;
       flex-wrap: wrap;
       justify-content: center;
     }
@@ -115,80 +145,163 @@
     .btn {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: 0.5rem;
-      padding: 0.65rem 1.4rem;
-      border-radius: 8px;
-      font-weight: 600;
-      font-size: 0.95rem;
+      padding: 0.72rem 1.45rem;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.92rem;
       text-decoration: none;
-      transition: all 0.2s ease;
+      transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+      cursor: pointer;
     }
 
-    .btn-secondary {
-      background: var(--secondary);
+    .btn-primary {
+      background: linear-gradient(135deg, #E5C158 0%, var(--secondary) 100%);
       color: var(--primary);
+      box-shadow: 0 4px 14px rgba(212, 175, 55, 0.35);
     }
-    .btn-secondary:hover {
-      background: var(--secondary-dark);
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #F0CE68 0%, var(--secondary-dark) 100%);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(212, 175, 55, 0.42);
     }
 
     .btn-outline {
-      background: transparent;
-      color: white;
-      border: 1px solid rgba(255,255,255,0.35);
-    }
-    .btn-outline:hover {
-      background: rgba(255,255,255,0.1);
-      border-color: white;
+      background: rgba(255, 255, 255, 0.06);
+      color: #FFFFFF;
+      border: 1px solid rgba(255, 255, 255, 0.3);
     }
 
+    .btn-outline:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: var(--secondary);
+      transform: translateY(-2px);
+    }
+
+    /* Main Layout */
     .main-container {
-      max-width: 1000px;
-      margin: -2rem auto 4rem;
+      max-width: 1040px;
+      margin: -2.75rem auto 4rem;
       padding: 0 1.5rem;
       position: relative;
       z-index: 10;
     }
 
+    /* Highlight Cards */
     .highlight-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 1.25rem;
-      margin-bottom: 2rem;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 1.15rem;
+      margin-bottom: 2.25rem;
     }
 
     .highlight-card {
       background: var(--card-bg);
-      border-radius: 12px;
-      padding: 1.25rem 1.4rem;
+      border-radius: 14px;
+      padding: 1.35rem 1.25rem;
       box-shadow: var(--shadow-md);
       border: 1px solid var(--border);
+      border-top: 3px solid var(--secondary);
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      transition: transform 0.18s ease, box-shadow 0.18s ease;
     }
+
+    .highlight-card:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-lg);
+    }
+
+    .highlight-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.35rem;
+      flex-shrink: 0;
+    }
+
+    .icon-red { background: #FEE2E2; color: #B91C1C; }
+    .icon-amber { background: #FEF3C7; color: #B45309; }
+    .icon-blue { background: #DBEAFE; color: #1D4ED8; }
+    .icon-green { background: #D1FAE5; color: #047857; }
 
     .highlight-card h4 {
       font-family: 'Outfit', sans-serif;
-      font-size: 1.05rem;
+      font-size: 1.04rem;
+      font-weight: 700;
       color: var(--primary);
-      margin-bottom: 0.35rem;
+      line-height: 1.3;
     }
 
     .highlight-card p {
-      font-size: 0.88rem;
+      font-size: 0.87rem;
       color: var(--text-muted);
       margin-bottom: 0;
-      line-height: 1.45;
+      line-height: 1.5;
     }
 
+    /* Main Content Card */
     .content-card {
       background: var(--card-bg);
-      border-radius: 16px;
+      border-radius: 18px;
       padding: 2.75rem 2.5rem;
       box-shadow: var(--shadow-lg);
       border: 1px solid var(--border);
     }
 
+    /* Quick TOC */
+    .toc-box {
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 2.25rem;
+    }
+
+    .toc-title {
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--primary);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 0.75rem;
+    }
+
+    .toc-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+    }
+
+    .toc-links a {
+      display: inline-block;
+      background: #FFFFFF;
+      border: 1px solid var(--border);
+      color: #1E293B;
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 600;
+      padding: 0.32rem 0.78rem;
+      border-radius: 9999px;
+      transition: all 0.16s ease;
+    }
+
+    .toc-links a:hover {
+      border-color: var(--secondary);
+      background: #FFFBEB;
+      color: var(--primary);
+    }
+
     .section-block {
       margin-bottom: 2.5rem;
+      scroll-margin-top: 1.5rem;
     }
 
     .section-block:last-child {
@@ -197,29 +310,30 @@
 
     .section-title {
       font-family: 'Outfit', sans-serif;
-      font-size: 1.4rem;
+      font-size: 1.38rem;
       font-weight: 700;
       color: var(--primary);
       margin-bottom: 1rem;
       display: flex;
       align-items: center;
       gap: 0.75rem;
-      padding-bottom: 0.6rem;
+      padding-bottom: 0.65rem;
       border-bottom: 2px solid #F1F5F9;
     }
 
     .section-number {
-      background: #E2E8F0;
-      color: var(--primary);
-      font-size: 0.85rem;
-      font-weight: 700;
-      width: 28px;
-      height: 28px;
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+      color: var(--secondary-light);
+      font-size: 0.82rem;
+      font-weight: 800;
+      width: 30px;
+      height: 30px;
       border-radius: 50%;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       flex-shrink: 0;
+      border: 1px solid rgba(212, 175, 55, 0.5);
     }
 
     p {
@@ -228,7 +342,7 @@
     }
 
     ul {
-      margin: 0.5rem 0 1.25rem 1.5rem;
+      margin: 0.5rem 0 1.25rem 1.4rem;
       color: #334155;
     }
 
@@ -236,32 +350,56 @@
       margin-bottom: 0.6rem;
     }
 
+    code {
+      background: #F1F5F9;
+      color: #0F172A;
+      padding: 0.12rem 0.42rem;
+      border-radius: 5px;
+      font-size: 0.88em;
+      font-weight: 600;
+    }
+
     .callout-danger {
       background: var(--danger-bg);
       border: 1px solid var(--danger-border);
       border-left: 5px solid var(--danger);
-      border-radius: 10px;
-      padding: 1.25rem 1.5rem;
+      border-radius: 12px;
+      padding: 1.3rem 1.5rem;
       margin: 1.25rem 0;
     }
 
     .callout-danger h3 {
       color: var(--danger);
       font-family: 'Outfit', sans-serif;
-      font-size: 1.1rem;
-      margin-bottom: 0.5rem;
+      font-size: 1.08rem;
+      margin-bottom: 0.45rem;
+    }
+
+    .contact-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+      margin-top: 1rem;
     }
 
     .contact-box {
       background: #F8FAFC;
       border: 1px solid var(--border);
       border-left: 4px solid var(--secondary);
-      padding: 1.5rem;
-      border-radius: 10px;
+      padding: 1.35rem 1.45rem;
+      border-radius: 12px;
+    }
+
+    .contact-box h4 {
+      font-family: 'Outfit', sans-serif;
+      font-size: 1.02rem;
+      color: var(--primary);
+      margin-bottom: 0.6rem;
     }
 
     .contact-box p {
-      margin-bottom: 0.45rem;
+      margin-bottom: 0.4rem;
+      font-size: 0.92rem;
     }
 
     .contact-box p:last-child {
@@ -274,11 +412,15 @@
       text-decoration: underline;
     }
 
+    a.link:hover {
+      color: #1E3A8A;
+    }
+
     footer {
       background: var(--primary);
       color: #94A3B8;
       text-align: center;
-      padding: 2.5rem 1.5rem;
+      padding: 2.75rem 1.5rem;
       border-top: 3px solid var(--secondary);
     }
 
@@ -287,11 +429,11 @@
       justify-content: center;
       flex-wrap: wrap;
       gap: 1.5rem;
-      margin-bottom: 1.25rem;
+      margin-bottom: 1.15rem;
     }
 
     .footer-links a {
-      color: #F8E7A2;
+      color: var(--secondary-light);
       text-decoration: none;
       font-weight: 600;
       font-size: 0.92rem;
@@ -301,9 +443,31 @@
       text-decoration: underline;
     }
 
-    @media (max-width: 640px) {
-      h1 { font-size: 1.8rem; }
-      .content-card { padding: 1.75rem 1.25rem; }
+    @media (max-width: 920px) {
+      .highlight-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 600px) {
+      header {
+        padding: 2.5rem 1.15rem 4.25rem;
+      }
+      h1 {
+        font-size: 1.85rem;
+      }
+      .subtitle-gujarati {
+        font-size: 1.05rem;
+      }
+      .highlight-grid {
+        grid-template-columns: 1fr;
+      }
+      .content-card {
+        padding: 1.75rem 1.25rem;
+      }
+      .section-title {
+        font-size: 1.2rem;
+      }
     }
   </style>
 </head>
@@ -311,19 +475,22 @@
 
   <header>
     <div class="header-container">
-      <div class="brand-badge">Official Google Play Compliance Document</div>
+      <div class="brand-badge">🛡️ Official Google Play Child Safety Compliance</div>
       <h1>Child Safety Standards &amp; CSAE Policy</h1>
-      <div class="subtitle-gujarati">બાળ સુરક્ષા ધોરણો (CSAE / CSAM વિરોધી નીતિ)</div>
+      <div class="subtitle-gujarati">અખિલ ગુજરાત વણકર સમાજ &bull; બાળ સુરક્ષા ધોરણો (CSAE / CSAM વિરોધી નીતિ)</div>
+      <p class="hero-desc">
+        Published Child Safety Standards and Zero-Tolerance Policy against Child Sexual Abuse and Exploitation (CSAE) for our 18+ community matrimonial platform.
+      </p>
       <div class="meta-bar">
-        <span><strong>App:</strong> All Gujarat Vankar Samaj</span>
-        <span><strong>Developer:</strong> Emperor Smart Solutions</span>
-        <span><strong>Package:</strong> com.emperorsmartsolutions</span>
-        <span><strong>Effective Date:</strong> December 16, 2026</span>
+        <span class="meta-pill">📱 <strong>App:</strong> All Gujarat Vankar Samaj</span>
+        <span class="meta-pill">🏢 <strong>Developer:</strong> Emperor Smart Solutions</span>
+        <span class="meta-pill">📦 <strong>Package:</strong> com.emperorsmartsolutions</span>
+        <span class="meta-pill">📅 <strong>Effective Date:</strong> December 16, 2026</span>
       </div>
       <div class="header-actions">
-        <a href="mailto:emperorsmartsolutions@gmail.com?subject=Child%20Safety%20Report%20-%20All%20Gujarat%20Vankar%20Samaj" class="btn btn-secondary">Report a Child Safety Concern</a>
-        <a href="/privacy-policy" class="btn btn-outline">Privacy Policy</a>
-        <a href="/delete-account" class="btn btn-outline">Account Deletion</a>
+        <a href="mailto:emperorsmartsolutions@gmail.com?subject=Child%20Safety%20Report%20-%20All%20Gujarat%20Vankar%20Samaj" class="btn btn-primary">🚨 Report a Child Safety Concern</a>
+        <a href="/privacy-policy/" class="btn btn-outline">🔒 Privacy Policy</a>
+        <a href="/delete-account/" class="btn btn-outline">🗑️ Account Deletion</a>
       </div>
     </div>
   </header>
@@ -331,31 +498,48 @@
   <main class="main-container">
     <div class="highlight-grid">
       <div class="highlight-card">
+        <div class="highlight-icon icon-red">🛡️</div>
         <h4>Zero Tolerance for CSAE &amp; CSAM</h4>
-        <p>Child Sexual Abuse and Exploitation (CSAE) and Child Sexual Abuse Material (CSAM) are strictly prohibited across all features.</p>
+        <p>Child Sexual Abuse and Exploitation (CSAE) and Child Sexual Abuse Material (CSAM) are strictly prohibited across all app features.</p>
       </div>
       <div class="highlight-card">
+        <div class="highlight-icon icon-amber">🔞</div>
         <h4>Strict 18+ Adult Platform</h4>
-        <p>All Gujarat Vankar Samaj is restricted to verified marriage-eligible adults. Minors under 18 are strictly prohibited.</p>
+        <p>All Gujarat Vankar Samaj is restricted strictly to verified marriage-eligible adults. Minors under 18 are not permitted.</p>
       </div>
       <div class="highlight-card">
+        <div class="highlight-icon icon-blue">🚩</div>
         <h4>In-App Safety Reporting</h4>
         <p>Members can immediately report profiles, messages, or child safety concerns directly inside the app or by email.</p>
       </div>
       <div class="highlight-card">
-        <h4>Law Enforcement Cooperation</h4>
+        <div class="highlight-icon icon-green">⚖️</div>
+        <h4>Law Enforcement Reporting</h4>
         <p>Confirmed CSAM/CSAE incidents are removed immediately and reported to NCMEC, NCPCR, and cybercrime.gov.in.</p>
       </div>
     </div>
 
     <div class="content-card">
+      <div class="toc-box">
+        <div class="toc-title">Quick Navigation</div>
+        <div class="toc-links">
+          <a href="#overview">1. Application Scope</a>
+          <a href="#prohibited-conduct">2. CSAE &amp; CSAM Prohibition</a>
+          <a href="#age-restriction">3. 18+ Adult Eligibility</a>
+          <a href="#in-app-reporting">4. In-App Reporting</a>
+          <a href="#csam-response">5. CSAM Response &amp; Authorities</a>
+          <a href="#legal-compliance">6. Legal Compliance</a>
+          <a href="#contact">7. Child Safety Contact</a>
+        </div>
+      </div>
+
       <div class="section-block" id="overview">
         <h2 class="section-title"><span class="section-number">1</span> Application Scope &amp; Commitment</h2>
         <p>
-          These published Child Safety Standards govern the <strong>All Gujarat Vankar Samaj</strong> mobile application (Google Play package: <code>com.emperorsmartsolutions</code>) and web platform (<a href="https://allgujaratvankarsamaj.com" class="link">https://allgujaratvankarsamaj.com</a>), developed and operated by <strong>Emperor Smart Solutions</strong> in partnership with the All Gujarat Vankar Samaj community.
+          These published Child Safety Standards govern the <strong>All Gujarat Vankar Samaj</strong> mobile application (Google Play package: <code>com.emperorsmartsolutions</code>) and official web platform (<a href="https://allgujaratvankarsamaj.com" class="link">https://allgujaratvankarsamaj.com</a>), developed and published by <strong>Emperor Smart Solutions</strong> for the All Gujarat Vankar Samaj community.
         </p>
         <p>
-          <strong>Emperor Smart Solutions</strong> maintains an absolute, zero-tolerance policy against <strong>Child Sexual Abuse and Exploitation (CSAE)</strong> and <strong>Child Sexual Abuse Material (CSAM)</strong>. We are committed to maintaining a safe, respectful, adult-only matrimonial and community environment in full compliance with Google Play's Child Safety Standards Policy and all applicable national and international child protection laws.
+          <strong>Emperor Smart Solutions</strong> enforces an absolute, zero-tolerance standard against <strong>Child Sexual Abuse and Exploitation (CSAE)</strong> and <strong>Child Sexual Abuse Material (CSAM)</strong>. We are committed to maintaining a safe, trustworthy, adult-only matrimonial and community environment in full compliance with Google Play's Child Safety Standards Policy and all applicable child protection laws.
         </p>
       </div>
 
@@ -364,7 +548,7 @@
         <div class="callout-danger">
           <h3>Zero-Tolerance Prohibition</h3>
           <p style="margin-bottom: 0;">
-            Any content, profile, message, media upload, link, or behavior involving or facilitating Child Sexual Abuse and Exploitation (CSAE) or Child Sexual Abuse Material (CSAM) is strictly forbidden on <strong>All Gujarat Vankar Samaj</strong> and will result in immediate permanent account termination and mandatory reporting to law enforcement authorities.
+            Any content, profile, message, media upload, link, or behavior involving or facilitating Child Sexual Abuse and Exploitation (CSAE) or Child Sexual Abuse Material (CSAM) is strictly forbidden on <strong>All Gujarat Vankar Samaj</strong> and results in immediate permanent account termination and mandatory reporting to law enforcement authorities.
           </p>
         </div>
         <p>Strictly prohibited activities include, without limitation:</p>
@@ -372,7 +556,7 @@
           <li><strong>Child Sexual Abuse Material (CSAM):</strong> Uploading, sharing, storing, requesting, or transmitting any image, video, text, or digital media depicting or promoting the sexual abuse or exploitation of minors (any individual under 18 years of age).</li>
           <li><strong>Child Sexual Exploitation &amp; Grooming (CSAE):</strong> Attempting to contact, groom, solicit, coerce, or engage any minor for sexual or inappropriate purposes, including sextortion, trafficking, or child marriage solicitation.</li>
           <li><strong>Underage Registration &amp; Representation:</strong> Creating, submitting, or maintaining matrimonial profiles for individuals below the legal adult age (under 18 years of age; India's legal marriage age is 18+ for women and 21+ for men).</li>
-          <li><strong>Circumvention:</strong> Attempting to bypass age verification, moderation controls, or account bans after a safety enforcement action.</li>
+          <li><strong>Circumvention:</strong> Attempting to bypass age verification, moderation controls, or permanent bans following a safety enforcement action.</li>
         </ul>
       </div>
 
@@ -391,9 +575,9 @@
           <strong>All Gujarat Vankar Samaj</strong> provides built-in in-app mechanisms allowing users to report safety concerns, abusive users, underage profiles, or suspected CSAE/CSAM directly to our moderation team:
         </p>
         <ul>
-          <li><strong>Report from Any Candidate Profile:</strong> Open any member profile inside the app and tap the <strong>Report / Safety Concern (ફરિયાદ / સુરક્ષા)</strong> flag icon in the top bar. Select a reason (including <em>"Child Safety / Underage / CSAE Concern"</em>, <em>"Inappropriate Content / Harassment"</em>, or <em>"Fake / Misleading Profile"</em>) and submit details.</li>
-          <li><strong>Report from Chat Conversations:</strong> Inside any chat room, tap the <strong>Report / Safety Concern</strong> icon in the top bar to immediately flag abusive messages, media, or safety violations, and optionally disconnect/refuse the connection to stop further messaging.</li>
-          <li><strong>Direct Email &amp; Helpline Escalation:</strong> Users and non-users can also submit urgent child safety concerns directly to our Child Safety Point of Contact listed in Section 7 below.</li>
+          <li><strong>Report from Any Candidate Profile:</strong> Open any member profile inside the app and tap the <strong>Report / Safety Concern (ફરિયાદ / સુરક્ષા)</strong> flag icon in the top bar. Select a reason (including <em>"Child Safety / Underage / CSAE Concern"</em>, <em>"Inappropriate Content or Harassment"</em>, or <em>"Fake or Misleading Profile"</em>) and submit details.</li>
+          <li><strong>Report from Chat Conversations:</strong> Inside any chat room, open the top-right <strong>Options (⋮)</strong> menu and tap <strong>Report / CSAE (ફરિયાદ / સુરક્ષા રિપોર્ટ)</strong> to immediately flag abusive messages, media, or safety violations, and disconnect to stop further messaging.</li>
+          <li><strong>Direct Email &amp; Helpline Escalation:</strong> Users and members of the public can also send urgent child safety reports directly to our Child Safety Point of Contact in Section 7 below.</li>
         </ul>
       </div>
 
@@ -403,8 +587,8 @@
           Upon receiving any report or obtaining actual knowledge of suspected CSAM or CSAE on <strong>All Gujarat Vankar Samaj</strong>, <strong>Emperor Smart Solutions</strong> executes the following mandatory response protocol:
         </p>
         <ul>
-          <li><strong>Immediate Containment &amp; Removal:</strong> Reported profiles, messages, and media files are immediately hidden/removed from public access and queued for urgent review (within 24 hours, prioritized immediately for child safety flags).</li>
-          <li><strong>Permanent Account Termination:</strong> Accounts confirmed to have engaged in CSAE, CSAM, or underage exploitation are permanently banned and blocked from re-registering.</li>
+          <li><strong>Immediate Containment &amp; Removal:</strong> Reported profiles, messages, and media files are immediately hidden/removed from public view and reviewed on highest priority (actioned within 24 hours, prioritized immediately for child safety flags).</li>
+          <li><strong>Permanent Account Termination:</strong> Accounts confirmed to have engaged in CSAE, CSAM, or underage exploitation are permanently terminated and blocked from re-registering.</li>
           <li><strong>Mandatory Reporting to Regional &amp; Global Authorities:</strong> In compliance with applicable laws, confirmed CSAM/CSAE incidents and preserved account/audit evidence are reported to relevant authorities, including:
             <ul>
               <li><strong>National Cyber Crime Reporting Portal (India):</strong> <a href="https://cybercrime.gov.in" target="_blank" rel="noopener noreferrer" class="link">https://cybercrime.gov.in</a> (Helpline: 1930)</li>
@@ -412,7 +596,7 @@
               <li><strong>National Center for Missing &amp; Exploited Children (NCMEC):</strong> <a href="https://report.cybertip.org" target="_blank" rel="noopener noreferrer" class="link">https://report.cybertip.org</a></li>
             </ul>
           </li>
-          <li><strong>Full Law Enforcement Cooperation:</strong> We cooperate promptly with lawful investigations and preservation requests from authorized law enforcement agencies.</li>
+          <li><strong>Full Law Enforcement Cooperation:</strong> We cooperate promptly with lawful investigations and evidence preservation requests from authorized law enforcement agencies.</li>
         </ul>
       </div>
 
@@ -432,17 +616,23 @@
       <div class="section-block" id="contact">
         <h2 class="section-title"><span class="section-number">7</span> Child Safety Point of Contact</h2>
         <p>
-          For any child safety concern, CSAE/CSAM report, law enforcement inquiry, or policy verification request regarding <strong>All Gujarat Vankar Samaj</strong>, please contact our designated Child Safety Point of Contact immediately:
+          For any child safety concern, CSAE/CSAM report, law enforcement inquiry, or Google Play policy verification regarding <strong>All Gujarat Vankar Samaj</strong>, please contact our designated Child Safety Point of Contact immediately:
         </p>
-        <div class="contact-box">
-          <p><strong>Developer / Publisher:</strong> Emperor Smart Solutions</p>
-          <p><strong>Application Name:</strong> All Gujarat Vankar Samaj (<code>com.emperorsmartsolutions</code>)</p>
-          <p><strong>Child Safety Point of Contact:</strong> Child Safety &amp; Trust Team — Emperor Smart Solutions</p>
-          <p><strong>Child Safety Email:</strong> <a href="mailto:emperorsmartsolutions@gmail.com" class="link">emperorsmartsolutions@gmail.com</a></p>
-          <p><strong>Community Grievance Contact:</strong> Parvindar Panjabi (<a href="mailto:panjabiparvindar77@gmail.com" class="link">panjabiparvindar77@gmail.com</a>)</p>
-          <p><strong>Phone:</strong> <a href="tel:+916359120081" class="link">+91 63591 20081</a></p>
-          <p><strong>Official Policy URL:</strong> <a href="https://allgujaratvankarsamaj.com/child-safety-standards" class="link">https://allgujaratvankarsamaj.com/child-safety-standards</a></p>
-          <p><strong>Jurisdiction:</strong> Gujarat, India</p>
+        <div class="contact-grid">
+          <div class="contact-box">
+            <h4>🛡️ Child Safety Officer (Developer)</h4>
+            <p><strong>Developer / Publisher:</strong> Emperor Smart Solutions</p>
+            <p><strong>App Name:</strong> All Gujarat Vankar Samaj (<code>com.emperorsmartsolutions</code>)</p>
+            <p><strong>Child Safety Email:</strong> <a href="mailto:emperorsmartsolutions@gmail.com" class="link">emperorsmartsolutions@gmail.com</a></p>
+            <p><strong>Phone:</strong> <a href="tel:+916359120081" class="link">+91 63591 20081</a></p>
+          </div>
+          <div class="contact-box">
+            <h4>🏛️ Community Grievance Officer</h4>
+            <p><strong>Administrator:</strong> Parvindar Panjabi</p>
+            <p><strong>Organization:</strong> All Gujarat Vankar Samaj</p>
+            <p><strong>Support Email:</strong> <a href="mailto:panjabiparvindar77@gmail.com" class="link">panjabiparvindar77@gmail.com</a></p>
+            <p><strong>Policy URL:</strong> <a href="https://allgujaratvankarsamaj.com/child-safety-standards/" class="link">allgujaratvankarsamaj.com/child-safety-standards/</a></p>
+          </div>
         </div>
       </div>
     </div>
@@ -450,10 +640,10 @@
 
   <footer>
     <div class="footer-links">
-      <a href="https://allgujaratvankarsamaj.com">Home</a>
-      <a href="/privacy-policy">Privacy Policy</a>
-      <a href="/child-safety-standards">Child Safety Standards (CSAE)</a>
-      <a href="/delete-account">Account Deletion</a>
+      <a href="https://allgujaratvankarsamaj.com/">Home</a>
+      <a href="/privacy-policy/">Privacy Policy</a>
+      <a href="/child-safety-standards/">Child Safety Standards (CSAE)</a>
+      <a href="/delete-account/">Account Deletion</a>
       <a href="mailto:emperorsmartsolutions@gmail.com">Child Safety Contact</a>
     </div>
     <p>&copy; 2026 All Gujarat Vankar Samaj &bull; Developed by Emperor Smart Solutions. All rights reserved.</p>
