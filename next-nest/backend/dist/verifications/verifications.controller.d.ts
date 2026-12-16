@@ -66,7 +66,7 @@ export declare class VerificationsController {
 export declare class AdminVerificationsController {
     private readonly verificationsService;
     constructor(verificationsService: VerificationsService);
-    getPendingVerificationsAdmin(page?: number, limit?: number, status?: string): Promise<{
+    getPendingVerificationsAdmin(page?: number, limit?: number, status?: string, search?: string): Promise<{
         data: {
             id: any;
             profileId: any;

@@ -377,12 +377,13 @@ export const adminApi = {
     } catch (error) { throw error; }
   },
 
-  async getVerifications(page = 1, limit = 15, status?: string): Promise<PaginatedResult<any>> {
+  async getVerifications(page = 1, limit = 15, status?: string, search?: string): Promise<PaginatedResult<any>> {
     try {
       const params = new URLSearchParams();
       params.set("page", String(page));
       params.set("limit", String(limit));
       if (status && status !== "ALL") params.set("status", status);
+      if (search && search.trim()) params.set("search", search.trim());
       const res = await adminFetch(`${API_BASE_URL}/admin/verifications?${params.toString()}`, { headers: getAuthHeaders() });
       if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
       const json = await res.json();
@@ -414,7 +415,7 @@ export const adminApi = {
       const params = new URLSearchParams();
       params.set("page", String(page));
       params.set("limit", String(limit));
-      if (search) params.set("search", search);
+      if (search && search.trim()) params.set("search", search.trim());
       if (role && role !== "ALL") params.set("role", role);
       if (status && status !== "ALL") params.set("status", status);
       const res = await adminFetch(`${API_BASE_URL}/admin/users?${params.toString()}`, { headers: getAuthHeaders() });
@@ -486,7 +487,7 @@ export const adminApi = {
       params.set("page", String(page));
       params.set("limit", String(limit));
       if (category && category !== "ALL") params.set("category", category);
-      if (search) params.set("search", search);
+      if (search && search.trim()) params.set("search", search.trim());
       if (status && status !== "ALL") params.set("status", status);
       const res = await adminFetch(`${API_BASE_URL}/admin/profiles?${params.toString()}`, { headers: getAuthHeaders() });
       if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);

@@ -96,6 +96,9 @@ export declare class UsersService {
         isEmailVerified?: boolean;
         isPhoneVerified?: boolean;
     }): Promise<User>;
+    private extractPhoneSearchTerms;
+    private buildAdminUserSearchConditions;
+    private buildAdminProfileSearchConditions;
     getAllUsersForAdmin(page?: number, limit?: number, search?: string, role?: string, status?: string): Promise<{
         data: {
             id: any;

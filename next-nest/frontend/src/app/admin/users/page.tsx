@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { AdminPagination, PaginationMeta } from "@/components/admin/AdminPagination";
@@ -9,6 +9,7 @@ import { adminApi, AdminUserItem } from "@/lib/admin-api";
 export default function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [search, setSearch] = useState("");
+  const [searchInitialized, setSearchInitialized] = useState(false);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState<PaginationMeta>({
@@ -19,6 +20,7 @@ export default function AdminUsersPage() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [newUserData, setNewUserData] = useState({
@@ -29,16 +31,18 @@ export default function AdminUsersPage() {
     password: "",
   });
 
-  const fetchUsers = async (targetPage = page) => {
+  const fetchUsers = async (targetPage = page, searchTerm = search) => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
       const res = await adminApi.getUsers(
         targetPage,
         15,
-        search,
+        searchTerm.trim() || undefined,
         undefined,
         statusFilter !== "ALL" ? statusFilter : undefined,
       );
+      if (reqId !== requestSeqRef.current) return;
       const items = Array.isArray(res) ? res : (res.data || []);
       setUsers(items);
       if (res && res.meta) {
@@ -53,17 +57,15 @@ export default function AdminUsersPage() {
       }
       setError(null);
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       console.error(err);
       setError(err.message || "Failed to load users");
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
-
-  useEffect(() => {
-    setPage(1);
-    fetchUsers(1);
-  }, [statusFilter]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -72,8 +74,29 @@ export default function AdminUsersPage() {
       if (urlSearch) {
         setSearch(urlSearch);
       }
+      const onAdminSearchUpdate = (event: Event) => {
+        const detail = (event as CustomEvent)?.detail;
+        if (detail?.path === "/admin/users" && typeof detail?.search === "string") {
+          setSearch(detail.search);
+        }
+      };
+      window.addEventListener("admin-search-update", onAdminSearchUpdate);
+      setSearchInitialized(true);
+      return () => {
+        window.removeEventListener("admin-search-update", onAdminSearchUpdate);
+      };
     }
+    setSearchInitialized(true);
   }, []);
+
+  useEffect(() => {
+    if (!searchInitialized) return;
+    const timer = setTimeout(() => {
+      setPage(1);
+      fetchUsers(1, search);
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [search, statusFilter, searchInitialized]);
 
   const formatName = (n: string, e?: string) => {
     if (!n || (n.includes("-") && n.length > 20)) {
@@ -85,19 +108,9 @@ export default function AdminUsersPage() {
     return n;
   };
 
-  const s = search.trim().toLowerCase();
   const filteredUsers = users.filter((u) => {
     if (!u) return false;
-    const matchesSearch =
-      !s ||
-      (u.name && u.name.toLowerCase().includes(s)) ||
-      (u.email && u.email.toLowerCase().includes(s)) ||
-      (u.phone && u.phone.includes(search.trim())) ||
-      (u.id && u.id.toLowerCase().includes(s)) ||
-      (u.pargana && u.pargana.toLowerCase().includes(s)) ||
-      (u.role && u.role.toLowerCase().includes(s));
-    const matchesStatus = statusFilter === "ALL" || u.status === statusFilter;
-    return matchesSearch && matchesStatus;
+    return statusFilter === "ALL" || u.status === statusFilter;
   });
 
   const toggleUserStatus = async (id: string, currentStatus: string, name?: string) => {
@@ -156,7 +169,7 @@ export default function AdminUsersPage() {
       }
       setIsModalOpen(false);
       setNewUserData({ name: "", email: "", phone: "", gender: "Male", password: "" });
-      fetchUsers();
+      fetchUsers(1, search);
     } catch (err: any) {
       alert("Error registering candidate: " + err.message);
     } finally {
@@ -298,7 +311,7 @@ export default function AdminUsersPage() {
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <span>🔍</span>
               <span>
-                Search filter active: &ldquo;<strong>{search}</strong>&rdquo; &mdash; showing <strong>{filteredUsers.length}</strong> of {users.length} registered members
+                Search filter active: &ldquo;<strong>{search}</strong>&rdquo; &mdash; showing <strong>{filteredUsers.length}</strong> of <strong>{meta.total}</strong> matching members
               </span>
             </div>
             <button
@@ -347,7 +360,7 @@ export default function AdminUsersPage() {
               <span>{error}</span>
             </div>
             <button
-              onClick={() => fetchUsers()}
+              onClick={() => fetchUsers(page, search)}
               style={{
                 backgroundColor: "rgba(239, 68, 68, 0.2)",
                 border: "1px solid #EF4444",
@@ -473,7 +486,7 @@ export default function AdminUsersPage() {
             isLoading={loading}
             onPageChange={(newPage) => {
               setPage(newPage);
-              fetchUsers(newPage);
+              fetchUsers(newPage, search);
               if (typeof window !== "undefined") {
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }

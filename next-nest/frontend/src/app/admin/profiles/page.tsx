@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { StatusBadge } from "@/components/admin/StatusBadge";
@@ -12,6 +12,7 @@ export default function AdminProfilesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [searchInitialized, setSearchInitialized] = useState(false);
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState<PaginationMeta>({
     page: 1,
@@ -22,11 +23,19 @@ export default function AdminProfilesPage() {
   const [selectedProfile, setSelectedProfile] = useState<AdminProfileItem | null>(null);
   const [selectedCategory, setSelectedCategory] = useState<string>("");
   const [previewImage, setPreviewImage] = useState<{ url: string; title: string } | null>(null);
+  const requestSeqRef = useRef(0);
 
-  const loadProfiles = async (targetPage = page) => {
+  const loadProfiles = async (targetPage = page, searchTerm = search) => {
+    const reqId = ++requestSeqRef.current;
     setLoading(true);
     try {
-      const res = await adminApi.getProfiles(targetPage, 15, selectedCategory, search);
+      const res = await adminApi.getProfiles(
+        targetPage,
+        15,
+        selectedCategory,
+        searchTerm.trim() || undefined,
+      );
+      if (reqId !== requestSeqRef.current) return;
       const items = Array.isArray(res) ? res : (res.data || []);
       setProfiles(items);
       if (res && res.meta) {
@@ -41,18 +50,16 @@ export default function AdminProfilesPage() {
       }
       setError(null);
     } catch (e: any) {
+      if (reqId !== requestSeqRef.current) return;
       console.error(e);
       setError(e.message || "Failed to load profiles");
       setProfiles([]);
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
-
-  useEffect(() => {
-    setPage(1);
-    loadProfiles(1);
-  }, [selectedCategory]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -61,8 +68,29 @@ export default function AdminProfilesPage() {
       if (urlSearch) {
         setSearch(urlSearch);
       }
+      const onAdminSearchUpdate = (event: Event) => {
+        const detail = (event as CustomEvent)?.detail;
+        if (detail?.path === "/admin/profiles" && typeof detail?.search === "string") {
+          setSearch(detail.search);
+        }
+      };
+      window.addEventListener("admin-search-update", onAdminSearchUpdate);
+      setSearchInitialized(true);
+      return () => {
+        window.removeEventListener("admin-search-update", onAdminSearchUpdate);
+      };
     }
+    setSearchInitialized(true);
   }, []);
+
+  useEffect(() => {
+    if (!searchInitialized) return;
+    const timer = setTimeout(() => {
+      setPage(1);
+      loadProfiles(1, search);
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [search, selectedCategory, searchInitialized]);
 
   const handleStatusChange = async (profileId: string, currentStatus: string) => {
     const newStatus = currentStatus === "APPROVED" ? "REJECTED" : "APPROVED";
@@ -140,22 +168,7 @@ export default function AdminProfilesPage() {
   };
 
   const safeProfiles = Array.isArray(profiles) ? profiles : [];
-  const s = search.trim().toLowerCase();
-  const filtered = safeProfiles.filter((p) => {
-    if (!p) return false;
-    if (!s) return true;
-    return (
-      (p.name && p.name.toLowerCase().includes(s)) ||
-      (p.id && p.id.toLowerCase().includes(s)) ||
-      (p.city && p.city.toLowerCase().includes(s)) ||
-      (p.pargana && p.pargana.toLowerCase().includes(s)) ||
-      (p.education && p.education.toLowerCase().includes(s)) ||
-      (p.occupation && p.occupation.toLowerCase().includes(s)) ||
-      (p.gender && p.gender.toLowerCase().includes(s)) ||
-      (p.user?.phone && p.user.phone.includes(search.trim())) ||
-      (p.user?.email && p.user.email.toLowerCase().includes(s))
-    );
-  });
+  const filtered = safeProfiles;
 
   return (
     <AdminLayout title="Profiles Management" subtitle="Review, approve & feature matrimonial candidate profiles">
@@ -308,7 +321,7 @@ export default function AdminProfilesPage() {
             <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
               <span>🔍</span>
               <span>
-                Search filter active: &ldquo;<strong>{search}</strong>&rdquo; &mdash; showing <strong>{filtered.length}</strong> of {profiles.length} candidate profiles
+                Search filter active: &ldquo;<strong>{search}</strong>&rdquo; &mdash; showing <strong>{filtered.length}</strong> of <strong>{meta.total}</strong> matching candidate profiles
               </span>
             </div>
             <button

@@ -159,4 +159,101 @@ describe("UsersService - Phone Normalization & Ambiguity Detection", () => {
       ).rejects.toThrow(ConflictException);
     });
   });
+
+  describe("Admin Users & Profiles Search (Phone, Email, Multi-word Name, ID, Pargana)", () => {
+    beforeEach(() => {
+      prisma.user.count = jest.fn().mockResolvedValue(1);
+      prisma.user.findMany = jest.fn().mockResolvedValue([
+        {
+          id: "u-girish-1",
+          name: "PARMAR GIRISH",
+          email: "girish01051983@gmail.com",
+          phone: "9924745215",
+          status: Status.ACTIVE,
+          role: Role.USER,
+          permissions: null,
+          createdAt: new Date(),
+          profile: {
+            id: "VNK12345",
+            firstName: "PARMAR",
+            lastName: "GIRISH",
+            altPhone: null,
+            contactEmail: null,
+            city: "Ahmedabad",
+            nativePlace: "35 Pargana",
+          },
+        },
+      ]);
+      prisma.matrimonialProfile = {
+        count: jest.fn().mockResolvedValue(1),
+        findMany: jest.fn().mockResolvedValue([]),
+      };
+      prisma.$transaction = jest.fn().mockImplementation((ops: any[]) => Promise.all(ops));
+    });
+
+    it("MUST match formatted phone numbers with +91 and spaces in getAllUsersForAdmin", async () => {
+      const res = await service.getAllUsersForAdmin(1, 15, "+91 99247-45215");
+
+      expect(res.data).toHaveLength(1);
+      expect(res.data[0].phone).toBe("9924745215");
+      const countArgs = prisma.user.count.mock.calls[0][0];
+      expect(countArgs.where.AND).toHaveLength(1);
+      expect(countArgs.where.AND[0].OR).toEqual(
+        expect.arrayContaining([
+          { phone: { contains: "9924745215" } },
+          { phone: { contains: "+919924745215" } },
+          { profile: { is: { altPhone: { contains: "9924745215" } } } },
+        ]),
+      );
+    });
+
+    it("MUST support multi-word names, emails, IDs, and pargana in getAllUsersForAdmin", async () => {
+      await service.getAllUsersForAdmin(1, 15, "PARMAR GIRISH");
+      const nameWhere = prisma.user.count.mock.calls[0][0].where;
+      expect(nameWhere.AND).toHaveLength(2);
+      expect(nameWhere.AND[0].OR).toEqual(
+        expect.arrayContaining([
+          { name: { contains: "PARMAR" } },
+          { profile: { is: { firstName: { contains: "PARMAR" } } } },
+          { profile: { is: { nativePlace: { contains: "PARMAR" } } } },
+        ]),
+      );
+      expect(nameWhere.AND[1].OR).toEqual(
+        expect.arrayContaining([
+          { name: { contains: "GIRISH" } },
+          { profile: { is: { lastName: { contains: "GIRISH" } } } },
+        ]),
+      );
+
+      await service.getAllUsersForAdmin(1, 15, "girish01051983@gmail.com");
+      const emailWhere = prisma.user.count.mock.calls[1][0].where;
+      expect(emailWhere.AND[0].OR).toEqual(
+        expect.arrayContaining([
+          { email: { contains: "girish01051983@gmail.com" } },
+          { profile: { is: { contactEmail: { contains: "girish01051983@gmail.com" } } } },
+        ]),
+      );
+    });
+
+    it("MUST match formatted phone numbers and multi-word names in getAllProfilesForAdmin", async () => {
+      await service.getAllProfilesForAdmin(1, 15, "+91 96389 21961");
+      const phoneWhere = prisma.matrimonialProfile.count.mock.calls[0][0].where;
+      expect(phoneWhere.AND[0].OR).toEqual(
+        expect.arrayContaining([
+          { user: { is: { phone: { contains: "9638921961" } } } },
+          { altPhone: { contains: "9638921961" } },
+        ]),
+      );
+
+      await service.getAllProfilesForAdmin(1, 15, "Kunal Solanki");
+      const nameWhere = prisma.matrimonialProfile.count.mock.calls[1][0].where;
+      expect(nameWhere.AND).toHaveLength(2);
+      expect(nameWhere.AND[0].OR).toEqual(
+        expect.arrayContaining([{ firstName: { contains: "Kunal" } }]),
+      );
+      expect(nameWhere.AND[1].OR).toEqual(
+        expect.arrayContaining([{ lastName: { contains: "Solanki" } }]),
+      );
+    });
+  });
 });

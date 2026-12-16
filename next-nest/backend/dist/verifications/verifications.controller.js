@@ -153,8 +153,8 @@ let AdminVerificationsController = class AdminVerificationsController {
     constructor(verificationsService) {
         this.verificationsService = verificationsService;
     }
-    async getPendingVerificationsAdmin(page, limit, status) {
-        return this.verificationsService.getPendingVerifications(Number(page) || 1, Number(limit) || 15, status);
+    async getPendingVerificationsAdmin(page, limit, status, search) {
+        return this.verificationsService.getPendingVerifications(Number(page) || 1, Number(limit) || 15, status, search);
     }
     async getVerificationDocumentAdmin(filename, res) {
         return this.verificationsService.servePrivateDocument(filename, res);
@@ -173,8 +173,9 @@ __decorate([
     __param(0, (0, common_1.Query)("page")),
     __param(1, (0, common_1.Query)("limit")),
     __param(2, (0, common_1.Query)("status")),
+    __param(3, (0, common_1.Query)("search")),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Number, Number, String]),
+    __metadata("design:paramtypes", [Number, Number, String, String]),
     __metadata("design:returntype", Promise)
 ], AdminVerificationsController.prototype, "getPendingVerificationsAdmin", null);
 __decorate([

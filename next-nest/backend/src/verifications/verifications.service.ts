@@ -239,7 +239,7 @@ export class VerificationsService {
     });
   }
 
-  async getPendingVerifications(page = 1, limit = 15, status?: string) {
+  async getPendingVerifications(page = 1, limit = 15, status?: string, search?: string) {
     const validPage = Math.max(1, Number(page) || 1);
     const validLimit = Math.max(1, Math.min(100, Number(limit) || 15));
     const skip = (validPage - 1) * validLimit;
@@ -247,6 +247,52 @@ export class VerificationsService {
     const where: any = {};
     if (status && status !== "ALL") {
       where.status = status;
+    }
+    if (search && search.trim().length > 0) {
+      const trimmed = search.trim();
+      const digitsOnly = trimmed.replace(/\D/g, "");
+      const isPhoneLike = /^[+\d\s\-().]+$/.test(trimmed) && digitsOnly.length >= 4;
+      if (isPhoneLike) {
+        const phoneTerms = new Set<string>([trimmed, digitsOnly]);
+        if (digitsOnly.length === 12 && digitsOnly.startsWith("91")) {
+          phoneTerms.add(digitsOnly.slice(2));
+          phoneTerms.add(`+91${digitsOnly.slice(2)}`);
+        } else if (digitsOnly.length === 11 && digitsOnly.startsWith("0")) {
+          phoneTerms.add(digitsOnly.slice(1));
+        } else if (digitsOnly.length === 10) {
+          phoneTerms.add(`+91${digitsOnly}`);
+          phoneTerms.add(`91${digitsOnly}`);
+        }
+        const orClauses: any[] = [];
+        for (const pt of phoneTerms) {
+          orClauses.push(
+            { id: { contains: pt } },
+            { profileId: { contains: pt } },
+            { profile: { is: { altPhone: { contains: pt } } } },
+            { profile: { is: { fatherContact: { contains: pt } } } },
+            { profile: { is: { user: { is: { phone: { contains: pt } } } } } },
+          );
+        }
+        where.AND = [{ OR: orClauses }];
+      } else {
+        const tokens = trimmed.split(/\s+/).filter(Boolean).slice(0, 6);
+        where.AND = tokens.map((token) => ({
+          OR: [
+            { id: { contains: token } },
+            { profileId: { contains: token } },
+            { documentType: { contains: token } },
+            { profile: { is: { firstName: { contains: token } } } },
+            { profile: { is: { lastName: { contains: token } } } },
+            { profile: { is: { nativePlace: { contains: token } } } },
+            { profile: { is: { city: { contains: token } } } },
+            { profile: { is: { contactEmail: { contains: token } } } },
+            { profile: { is: { altPhone: { contains: token } } } },
+            { profile: { is: { user: { is: { name: { contains: token } } } } } },
+            { profile: { is: { user: { is: { phone: { contains: token } } } } } },
+            { profile: { is: { user: { is: { email: { contains: token } } } } } },
+          ],
+        }));
+      }
     }
 
     try {

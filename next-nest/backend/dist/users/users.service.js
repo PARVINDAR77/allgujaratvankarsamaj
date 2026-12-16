@@ -115,6 +115,125 @@ let UsersService = UsersService_1 = class UsersService {
             throw err;
         }
     }
+    extractPhoneSearchTerms(raw) {
+        const digitsOnly = raw.replace(/\D/g, "");
+        if (digitsOnly.length < 4)
+            return [];
+        const terms = new Set([digitsOnly]);
+        let ten = null;
+        if (digitsOnly.length === 12 && digitsOnly.startsWith("91")) {
+            ten = digitsOnly.slice(2);
+        }
+        else if (digitsOnly.length === 11 && digitsOnly.startsWith("0")) {
+            ten = digitsOnly.slice(1);
+        }
+        else if (digitsOnly.length === 10) {
+            ten = digitsOnly;
+        }
+        if (ten) {
+            terms.add(ten);
+            terms.add(`+91${ten}`);
+            terms.add(`+91 ${ten}`);
+            terms.add(`91${ten}`);
+            terms.add(`${ten.slice(0, 5)} ${ten.slice(5)}`);
+            terms.add(`${ten.slice(0, 5)}-${ten.slice(5)}`);
+        }
+        return Array.from(terms);
+    }
+    buildAdminUserSearchConditions(search) {
+        if (!search || !search.trim())
+            return [];
+        const trimmed = search.trim();
+        const isPhoneLikeQuery = /^[+\d\s\-().]+$/.test(trimmed) && trimmed.replace(/\D/g, "").length >= 4;
+        if (isPhoneLikeQuery) {
+            const phoneTerms = Array.from(new Set([trimmed, ...this.extractPhoneSearchTerms(trimmed)]));
+            const orClauses = [];
+            for (const pt of phoneTerms) {
+                orClauses.push({ phone: { contains: pt } }, { id: { contains: pt } }, { email: { contains: pt } }, { name: { contains: pt } }, { profile: { is: { id: { contains: pt } } } }, { profile: { is: { contactEmail: { contains: pt } } } }, { profile: { is: { altPhone: { contains: pt } } } }, { profile: { is: { fatherContact: { contains: pt } } } }, { profile: { is: { guardianContact: { contains: pt } } } }, { profile: { is: { nativePlace: { contains: pt } } } });
+            }
+            return [{ OR: orClauses }];
+        }
+        const tokens = trimmed.split(/\s+/).filter(Boolean).slice(0, 6);
+        return tokens.map((token) => {
+            const phoneTerms = this.extractPhoneSearchTerms(token);
+            const orClauses = [
+                { id: { contains: token } },
+                { name: { contains: token } },
+                { email: { contains: token } },
+                { phone: { contains: token } },
+                { profile: { is: { id: { contains: token } } } },
+                { profile: { is: { firstName: { contains: token } } } },
+                { profile: { is: { lastName: { contains: token } } } },
+                { profile: { is: { contactEmail: { contains: token } } } },
+                { profile: { is: { altPhone: { contains: token } } } },
+                { profile: { is: { fatherContact: { contains: token } } } },
+                { profile: { is: { guardianContact: { contains: token } } } },
+                { profile: { is: { fatherName: { contains: token } } } },
+                { profile: { is: { city: { contains: token } } } },
+                { profile: { is: { state: { contains: token } } } },
+                { profile: { is: { nativePlace: { contains: token } } } },
+                { profile: { is: { pargana: { is: { name: { contains: token } } } } } },
+                { profile: { is: { pargana: { is: { gujaratiName: { contains: token } } } } } },
+            ];
+            for (const pt of phoneTerms) {
+                if (pt !== token) {
+                    orClauses.push({ phone: { contains: pt } }, { profile: { is: { altPhone: { contains: pt } } } }, { profile: { is: { fatherContact: { contains: pt } } } }, { profile: { is: { guardianContact: { contains: pt } } } });
+                }
+            }
+            const upperToken = token.toUpperCase();
+            if (Object.values(client_1.Role).includes(upperToken)) {
+                orClauses.push({ role: upperToken });
+            }
+            return { OR: orClauses };
+        });
+    }
+    buildAdminProfileSearchConditions(search) {
+        if (!search || !search.trim())
+            return [];
+        const trimmed = search.trim();
+        const isPhoneLikeQuery = /^[+\d\s\-().]+$/.test(trimmed) && trimmed.replace(/\D/g, "").length >= 4;
+        if (isPhoneLikeQuery) {
+            const phoneTerms = Array.from(new Set([trimmed, ...this.extractPhoneSearchTerms(trimmed)]));
+            const orClauses = [];
+            for (const pt of phoneTerms) {
+                orClauses.push({ id: { contains: pt } }, { userId: { contains: pt } }, { contactEmail: { contains: pt } }, { altPhone: { contains: pt } }, { fatherContact: { contains: pt } }, { guardianContact: { contains: pt } }, { nativePlace: { contains: pt } }, { user: { is: { phone: { contains: pt } } } }, { user: { is: { email: { contains: pt } } } });
+            }
+            return [{ OR: orClauses }];
+        }
+        const tokens = trimmed.split(/\s+/).filter(Boolean).slice(0, 6);
+        return tokens.map((token) => {
+            const phoneTerms = this.extractPhoneSearchTerms(token);
+            const orClauses = [
+                { id: { contains: token } },
+                { userId: { contains: token } },
+                { firstName: { contains: token } },
+                { lastName: { contains: token } },
+                { city: { contains: token } },
+                { state: { contains: token } },
+                { nativePlace: { contains: token } },
+                { education: { contains: token } },
+                { occupation: { contains: token } },
+                { organizationName: { contains: token } },
+                { designation: { contains: token } },
+                { fatherName: { contains: token } },
+                { contactEmail: { contains: token } },
+                { altPhone: { contains: token } },
+                { fatherContact: { contains: token } },
+                { guardianContact: { contains: token } },
+                { pargana: { is: { name: { contains: token } } } },
+                { pargana: { is: { gujaratiName: { contains: token } } } },
+                { user: { is: { name: { contains: token } } } },
+                { user: { is: { phone: { contains: token } } } },
+                { user: { is: { email: { contains: token } } } },
+            ];
+            for (const pt of phoneTerms) {
+                if (pt !== token) {
+                    orClauses.push({ altPhone: { contains: pt } }, { fatherContact: { contains: pt } }, { guardianContact: { contains: pt } }, { user: { is: { phone: { contains: pt } } } });
+                }
+            }
+            return { OR: orClauses };
+        });
+    }
     async getAllUsersForAdmin(page = 1, limit = 15, search, role, status) {
         const validPage = Math.max(1, Number(page) || 1);
         const validLimit = Math.max(1, Math.min(100, Number(limit) || 15));
@@ -126,15 +245,9 @@ let UsersService = UsersService_1 = class UsersService {
         if (role && role !== "ALL") {
             where.role = role;
         }
-        if (search && search.trim().length > 0) {
-            const term = search.trim();
-            where.OR = [
-                { name: { contains: term } },
-                { email: { contains: term } },
-                { phone: { contains: term } },
-                { profile: { firstName: { contains: term } } },
-                { profile: { lastName: { contains: term } } },
-            ];
+        const searchAnd = this.buildAdminUserSearchConditions(search);
+        if (searchAnd.length > 0) {
+            where.AND = searchAnd;
         }
         try {
             const [total, users] = await this.prisma.$transaction([
@@ -155,10 +268,14 @@ let UsersService = UsersService_1 = class UsersService {
                         createdAt: true,
                         profile: {
                             select: {
+                                id: true,
                                 firstName: true,
                                 lastName: true,
+                                altPhone: true,
+                                contactEmail: true,
                                 city: true,
                                 nativePlace: true,
+                                pargana: { select: { name: true } },
                             },
                         },
                     },
@@ -170,9 +287,9 @@ let UsersService = UsersService_1 = class UsersService {
                     (u.profile?.firstName
                         ? `${u.profile.firstName} ${u.profile.lastName || ""}`.trim()
                         : u.email || "Member"),
-                email: u.email || "",
-                phone: u.phone || "9876543210",
-                pargana: u.profile?.city || u.profile?.nativePlace || "35 Pargana",
+                email: u.email || u.profile?.contactEmail || "",
+                phone: u.phone || u.profile?.altPhone || "",
+                pargana: u.profile?.pargana?.name || u.profile?.nativePlace || u.profile?.city || "35 Pargana",
                 status: u.status,
                 role: u.role,
                 permissions: u.permissions ? (typeof u.permissions === "string" ? JSON.parse(u.permissions) : u.permissions) : [],
@@ -192,35 +309,58 @@ let UsersService = UsersService_1 = class UsersService {
             };
         }
         catch (err) {
-            this.logger.warn(`Failed to query admin users with profiles (${err?.message || err}). Falling back to safe raw query.`);
+            this.logger.warn(`Failed to query admin users with profiles (${err?.message || err}). Falling back to safe parameterized raw query.`);
             try {
-                const rawUsers = await this.prisma.$queryRawUnsafe(`
-          SELECT u.id, u.name, u.email, u.phone, u.status, u.role, u.created_at as createdAt,
-                 mp.first_name as firstName, mp.last_name as lastName, mp.city, mp.native_place as nativePlace
-          FROM users u
-          LEFT JOIN matrimonial_profiles mp ON mp.user_id = u.id
-          ORDER BY u.created_at DESC
-          LIMIT ${validLimit} OFFSET ${skip};
-        `);
+                const sqlConditions = [];
+                const sqlParams = [];
+                if (status && status !== "ALL") {
+                    sqlConditions.push("u.status = ?");
+                    sqlParams.push(status);
+                }
+                if (role && role !== "ALL") {
+                    sqlConditions.push("u.role = ?");
+                    sqlParams.push(role);
+                }
+                if (search && search.trim().length > 0) {
+                    const trimmed = search.trim();
+                    const digits = trimmed.replace(/\D/g, "");
+                    const isPhoneLike = /^[+\d\s\-().]+$/.test(trimmed) && digits.length >= 4;
+                    const likeTerm = `%${isPhoneLike && digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : (isPhoneLike ? digits : trimmed)}%`;
+                    sqlConditions.push("(u.id LIKE ? OR u.name LIKE ? OR u.email LIKE ? OR u.phone LIKE ? OR mp.id LIKE ? OR mp.first_name LIKE ? OR mp.last_name LIKE ? OR mp.city LIKE ? OR mp.native_place LIKE ? OR mp.alt_phone LIKE ? OR mp.contact_email LIKE ?)");
+                    for (let i = 0; i < 11; i++)
+                        sqlParams.push(likeTerm);
+                }
+                const whereSql = sqlConditions.length > 0 ? `WHERE ${sqlConditions.join(" AND ")}` : "";
+                const countRows = await this.prisma.$queryRawUnsafe(`SELECT COUNT(*) as cnt FROM users u LEFT JOIN matrimonial_profiles mp ON mp.user_id = u.id ${whereSql}`, ...sqlParams);
+                const total = Number(countRows?.[0]?.cnt || 0);
+                const rawUsers = await this.prisma.$queryRawUnsafe(`SELECT u.id, u.name, u.email, u.phone, u.status, u.role, u.created_at as createdAt,
+                  mp.first_name as firstName, mp.last_name as lastName, mp.city, mp.native_place as nativePlace,
+                  mp.alt_phone as altPhone, mp.contact_email as contactEmail
+           FROM users u
+           LEFT JOIN matrimonial_profiles mp ON mp.user_id = u.id
+           ${whereSql}
+           ORDER BY u.created_at DESC
+           LIMIT ? OFFSET ?`, ...sqlParams, validLimit, skip);
                 const data = (rawUsers || []).map((u) => ({
                     id: u.id,
                     name: u.name || (u.firstName ? `${u.firstName} ${u.lastName || ""}`.trim() : u.email || "Member"),
-                    email: u.email || "",
-                    phone: u.phone || "9876543210",
-                    pargana: u.city || u.nativePlace || "35 Pargana",
+                    email: u.email || u.contactEmail || "",
+                    phone: u.phone || u.altPhone || "",
+                    pargana: u.nativePlace || u.city || "35 Pargana",
                     status: u.status,
                     role: u.role,
                     permissions: [],
                     createdAt: u.createdAt,
                 }));
+                const totalPages = Math.ceil(total / validLimit) || 1;
                 return {
                     data,
                     meta: {
                         page: validPage,
                         limit: validLimit,
-                        total: data.length,
-                        totalPages: 1,
-                        hasNextPage: false,
+                        total,
+                        totalPages,
+                        hasNextPage: validPage < totalPages,
                         hasPreviousPage: validPage > 1,
                     },
                 };
@@ -335,35 +475,64 @@ let UsersService = UsersService_1 = class UsersService {
         const validLimit = Math.max(1, Math.min(100, Number(limit) || 15));
         const skip = (validPage - 1) * validLimit;
         const where = {};
+        const andConditions = [];
         if (status && status !== "ALL") {
             where.status = status;
         }
         if (category && category !== "ALL") {
-            if (category === "MALE" || category === "FEMALE") {
-                where.gender = category;
+            const catUpper = category.trim().toUpperCase();
+            if (catUpper === "MALE" || catUpper === "FEMALE") {
+                where.gender = catUpper;
             }
-            else if (category === "VERIFIED") {
+            else if (catUpper === "VERIFIED") {
                 where.isVerified = true;
             }
-            else if (category === "FEATURED") {
+            else if (catUpper === "FEATURED") {
                 where.isFeatured = true;
             }
-            else if (category === "PENDING") {
+            else if (catUpper === "PENDING") {
                 where.status = "PENDING";
             }
+            else if (catUpper === "GOVERNMENT") {
+                andConditions.push({
+                    OR: [
+                        { governmentEmployment: { isNot: null } },
+                        { occupation: { contains: "Gov" } },
+                        { occupation: { contains: "સરકારી" } },
+                        { organizationName: { contains: "Gov" } },
+                    ],
+                });
+            }
+            else if (catUpper === "PRIVATE") {
+                andConditions.push({
+                    OR: [
+                        { occupation: { contains: "Private" } },
+                        { occupation: { contains: "ખાનગી" } },
+                        { occupation: { contains: "IT" } },
+                        { occupation: { contains: "Software" } },
+                        { occupation: { contains: "Job" } },
+                    ],
+                });
+            }
+            else if (catUpper === "BUSINESS") {
+                andConditions.push({
+                    OR: [
+                        { occupation: { contains: "Business" } },
+                        { occupation: { contains: "Self" } },
+                        { occupation: { contains: "વેપાર" } },
+                        { occupation: { contains: "સ્વરોજગાર" } },
+                        { businessIndustry: { not: null } },
+                        { businessService: { not: null } },
+                    ],
+                });
+            }
         }
-        if (search && search.trim().length > 0) {
-            const term = search.trim();
-            where.OR = [
-                { firstName: { contains: term } },
-                { lastName: { contains: term } },
-                { city: { contains: term } },
-                { nativePlace: { contains: term } },
-                { education: { contains: term } },
-                { occupation: { contains: term } },
-                { user: { phone: { contains: term } } },
-                { user: { email: { contains: term } } },
-            ];
+        const profileSearchAnd = this.buildAdminProfileSearchConditions(search);
+        if (profileSearchAnd.length > 0) {
+            andConditions.push(...profileSearchAnd);
+        }
+        if (andConditions.length > 0) {
+            where.AND = andConditions;
         }
         try {
             const [total, profiles] = await this.prisma.$transaction([

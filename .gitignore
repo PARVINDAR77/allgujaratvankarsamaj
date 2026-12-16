@@ -30,3 +30,10 @@ Thumbs.db
 *.swp
 *.apk
 *.aab
+
+# Android signing secrets & local machine SDK paths (NEVER commit)
+*.jks
+*.keystore
+key.properties
+local.properties
+upload_certificate.pem

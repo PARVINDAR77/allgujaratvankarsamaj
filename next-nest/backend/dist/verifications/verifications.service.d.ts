@@ -28,7 +28,7 @@ export declare class VerificationsService {
         documentBackUrl: string | null;
         rejectionReason: string | null;
     }>;
-    getPendingVerifications(page?: number, limit?: number, status?: string): Promise<{
+    getPendingVerifications(page?: number, limit?: number, status?: string, search?: string): Promise<{
         data: {
             id: any;
             profileId: any;

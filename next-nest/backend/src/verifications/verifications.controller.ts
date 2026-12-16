@@ -172,11 +172,13 @@ export class AdminVerificationsController {
     @Query("page") page?: number,
     @Query("limit") limit?: number,
     @Query("status") status?: string,
+    @Query("search") search?: string,
   ) {
     return this.verificationsService.getPendingVerifications(
       Number(page) || 1,
       Number(limit) || 15,
       status,
+      search,
     );
   }
 

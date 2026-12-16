@@ -67,10 +67,11 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [searchCategory, setSearchCategory] = useState<"ALL" | "PROFILES" | "USERS" | "PAGES">("ALL");
 
-  const [cachedProfiles, setCachedProfiles] = useState<AdminProfileItem[]>([]);
-  const [cachedUsers, setCachedUsers] = useState<AdminUserItem[]>([]);
+  const [matchedProfiles, setMatchedProfiles] = useState<AdminProfileItem[]>([]);
+  const [matchedUsers, setMatchedUsers] = useState<AdminUserItem[]>([]);
   const [isLoadingSearchData, setIsLoadingSearchData] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchSeqRef = useRef(0);
 
   const [notifications, setNotifications] = useState<LiveNotificationItem[]>([]);
   const [isLoadingNotifs, setIsLoadingNotifs] = useState(false);
@@ -320,27 +321,10 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showSearch, showNotifications]);
 
-  // Fetch profiles and users cache when search is opened
-  useEffect(() => {
-    if (showSearch && cachedProfiles.length === 0 && !isLoadingSearchData) {
-      setIsLoadingSearchData(true);
-      Promise.allSettled([adminApi.getProfiles(), adminApi.getUsers()])
-        .then(([profRes, userRes]) => {
-          if (profRes.status === "fulfilled" && Array.isArray(profRes.value)) {
-            setCachedProfiles(profRes.value);
-          }
-          if (userRes.status === "fulfilled" && Array.isArray(userRes.value)) {
-            setCachedUsers(userRes.value);
-          }
-        })
-        .finally(() => setIsLoadingSearchData(false));
-    }
-  }, [showSearch, cachedProfiles.length, isLoadingSearchData]);
-
-  // Filter calculation
+  // Filter calculation & live server-side search across ALL profiles and users
   const cleanQuery = searchQuery.trim().toLowerCase();
 
-    const accessibleNavPages = ADMIN_NAV_PAGES.filter((p) => {
+  const accessibleNavPages = ADMIN_NAV_PAGES.filter((p) => {
     if (p.permissionKey === "super_admin_only") return isSuperAdmin;
     if (isSuperAdmin) return true;
     if (!p.permissionKey) return true;
@@ -357,37 +341,63 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
     : accessibleNavPages.slice(0, 6);
 
   const canViewProfiles = isSuperAdmin || userPerms.includes("profiles");
-  const matchedProfiles = (cleanQuery && canViewProfiles)
-    ? cachedProfiles.filter((p) => {
-        if (!p) return false;
-        return (
-          (p.name && p.name.toLowerCase().includes(cleanQuery)) ||
-          (p.id && p.id.toLowerCase().includes(cleanQuery)) ||
-          (p.city && p.city.toLowerCase().includes(cleanQuery)) ||
-          (p.pargana && p.pargana.toLowerCase().includes(cleanQuery)) ||
-          (p.education && p.education.toLowerCase().includes(cleanQuery)) ||
-          (p.occupation && p.occupation.toLowerCase().includes(cleanQuery)) ||
-          (p.gender && p.gender.toLowerCase().includes(cleanQuery)) ||
-          (p.user?.phone && p.user.phone.includes(searchQuery.trim())) ||
-          (p.user?.email && p.user.email.toLowerCase().includes(cleanQuery))
-        );
-      }).slice(0, 10)
-    : [];
-
   const canViewUsers = isSuperAdmin || userPerms.includes("users");
-  const matchedUsers = (cleanQuery && canViewUsers)
-    ? cachedUsers.filter((u) => {
-        if (!u) return false;
-        return (
-          (u.name && u.name.toLowerCase().includes(cleanQuery)) ||
-          (u.email && u.email.toLowerCase().includes(cleanQuery)) ||
-          (u.phone && u.phone.includes(searchQuery.trim())) ||
-          (u.id && u.id.toLowerCase().includes(cleanQuery)) ||
-          (u.pargana && u.pargana.toLowerCase().includes(cleanQuery)) ||
-          (u.role && u.role.toLowerCase().includes(cleanQuery))
-        );
-      }).slice(0, 8)
-    : [];
+
+  useEffect(() => {
+    if (!showSearch) return;
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setMatchedProfiles([]);
+      setMatchedUsers([]);
+      setIsLoadingSearchData(false);
+      return;
+    }
+
+    const reqId = ++searchSeqRef.current;
+    const timer = setTimeout(() => {
+      setIsLoadingSearchData(true);
+      const profilePromise = canViewProfiles
+        ? adminApi.getProfiles(1, 10, undefined, trimmed)
+        : Promise.resolve({ data: [], meta: { page: 1, limit: 10, total: 0, totalPages: 1 } });
+      const userPromise = canViewUsers
+        ? adminApi.getUsers(1, 10, trimmed)
+        : Promise.resolve({ data: [], meta: { page: 1, limit: 10, total: 0, totalPages: 1 } });
+
+      Promise.allSettled([profilePromise, userPromise])
+        .then(([profRes, userRes]) => {
+          if (reqId !== searchSeqRef.current) return;
+          if (profRes.status === "fulfilled") {
+            const val: any = profRes.value;
+            const list = Array.isArray(val) ? val : (Array.isArray(val?.data) ? val.data : []);
+            setMatchedProfiles(list.slice(0, 10));
+          } else {
+            setMatchedProfiles([]);
+          }
+          if (userRes.status === "fulfilled") {
+            const val: any = userRes.value;
+            const list = Array.isArray(val) ? val : (Array.isArray(val?.data) ? val.data : []);
+            setMatchedUsers(list.slice(0, 10));
+          } else {
+            setMatchedUsers([]);
+          }
+        })
+        .finally(() => {
+          if (reqId === searchSeqRef.current) {
+            setIsLoadingSearchData(false);
+          }
+        });
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [showSearch, searchQuery, canViewProfiles, canViewUsers]);
+
+  const navigateWithSearch = (path: "/admin/profiles" | "/admin/users", query: string) => {
+    setShowSearch(false);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("admin-search-update", { detail: { path, search: query } }));
+    }
+    router.push(`${path}?search=${encodeURIComponent(query)}`);
+  };
 
   const handleSelectPage = (href: string) => {
     setShowSearch(false);
@@ -396,30 +406,28 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
   };
 
   const handleSelectProfile = (p: any) => {
-    setShowSearch(false);
-    const searchParam = p.name || p.id || searchQuery.trim();
-    router.push(`/admin/profiles?search=${encodeURIComponent(searchParam)}`);
+    const searchParam = p.user?.phone || p.user?.email || p.name || p.id || searchQuery.trim();
+    navigateWithSearch("/admin/profiles", searchParam);
   };
 
   const handleSelectUser = (u: any) => {
-    setShowSearch(false);
-    const searchParam = u.name || u.email || searchQuery.trim();
-    router.push(`/admin/users?search=${encodeURIComponent(searchParam)}`);
+    const searchParam = u.phone || u.email || u.name || searchQuery.trim();
+    navigateWithSearch("/admin/users", searchParam);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const query = searchQuery.trim();
     if (!query) return;
-    setShowSearch(false);
-    router.push(`/admin/profiles?search=${encodeURIComponent(query)}`);
+    const isOnUsersPage =
+      typeof window !== "undefined" && window.location.pathname.includes("/admin/users");
+    navigateWithSearch(isOnUsersPage ? "/admin/users" : "/admin/profiles", query);
   };
 
   const handleSearchUsersSubmit = () => {
     const query = searchQuery.trim();
     if (!query) return;
-    setShowSearch(false);
-    router.push(`/admin/users?search=${encodeURIComponent(query)}`);
+    navigateWithSearch("/admin/users", query);
   };
 
   return (
@@ -1172,9 +1180,9 @@ export const AdminHeader: React.FC<AdminHeaderProps> = ({
                 gap: "12px",
               }}
             >
-              {isLoadingSearchData && cachedProfiles.length === 0 && (
+              {isLoadingSearchData && (
                 <div style={{ textAlign: "center", padding: "20px 0", color: "#D4AF37", fontSize: "12px", fontWeight: 600 }}>
-                  ⏳ Loading candidate and community directory...
+                  ⏳ Searching candidates and members...
                 </div>
               )}
 

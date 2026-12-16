@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { AdminLayout } from "@/components/admin/AdminLayout";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { AdminPagination, PaginationMeta } from "@/components/admin/AdminPagination";
@@ -138,6 +138,7 @@ export default function AdminVerificationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState("ALL");
   const [search, setSearch] = useState("");
+  const [searchInitialized, setSearchInitialized] = useState(false);
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState<PaginationMeta>({
     page: 1,
@@ -149,15 +150,19 @@ export default function AdminVerificationsPage() {
   const [rejectingItem, setRejectingItem] = useState<{ id: string; name: string } | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
   const [updating, setUpdating] = useState(false);
+  const requestSeqRef = useRef(0);
 
-  const fetchVerifications = async (targetPage = page) => {
+  const fetchVerifications = async (targetPage = page, searchTerm = search) => {
+    const reqId = ++requestSeqRef.current;
     try {
       setLoading(true);
       const res = await adminApi.getVerifications(
         targetPage,
         15,
         filter !== "ALL" ? filter : undefined,
+        searchTerm.trim() || undefined,
       );
+      if (reqId !== requestSeqRef.current) return;
       const raw = Array.isArray(res) ? res : (res.data || []);
       setItems(raw);
       if (res && res.meta) {
@@ -172,17 +177,15 @@ export default function AdminVerificationsPage() {
       }
       setError(null);
     } catch (err: any) {
+      if (reqId !== requestSeqRef.current) return;
       console.error(err);
       setError(err.message || "Failed to fetch verifications");
     } finally {
-      setLoading(false);
+      if (reqId === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
-
-  useEffect(() => {
-    setPage(1);
-    fetchVerifications(1);
-  }, [filter]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -192,7 +195,17 @@ export default function AdminVerificationsPage() {
         setSearch(urlSearch);
       }
     }
+    setSearchInitialized(true);
   }, []);
+
+  useEffect(() => {
+    if (!searchInitialized) return;
+    const timer = setTimeout(() => {
+      setPage(1);
+      fetchVerifications(1, search);
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [filter, search, searchInitialized]);
 
   const updateStatus = async (id: string, action: string, reason?: string) => {
     if (action === "REJECTED" && !reason) {
@@ -244,14 +257,7 @@ export default function AdminVerificationsPage() {
     return [];
   };
 
-  const filteredItems = items.filter((item) => {
-    const memberName = item.profile ? `${item.profile.firstName || ''} ${item.profile.lastName || ''}`.trim() || item.profile.name || '' : (item.name || '');
-    const matchesSearch = memberName.toLowerCase().includes(search.toLowerCase()) || 
-                          (item.documentType || '').toLowerCase().includes(search.toLowerCase()) ||
-                          (item.profile?.user?.phone || '').includes(search);
-    const matchesFilter = filter === "ALL" || item.status === filter;
-    return matchesSearch && matchesFilter;
-  });
+  const filteredItems = items;
 
   return (
     <AdminLayout title="Verification Management" subtitle="Approve or reject submitted community profile proofs">
