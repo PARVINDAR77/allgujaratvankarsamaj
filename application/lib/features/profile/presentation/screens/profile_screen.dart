@@ -11,6 +11,7 @@ import '../../../home/presentation/widgets/web_home_footer.dart';
 import '../../providers/profile_provider.dart';
 import '../widgets/update_password_dialog.dart';
 import '../../../../shared/widgets/full_screen_image_viewer.dart';
+import '../../../../shared/widgets/report_safety_dialog.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -111,6 +112,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       icon: const Icon(Icons.home_outlined),
                       onPressed: () => context.go('/main-poster'),
                     ),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.flag_outlined, color: Color(0xFFB91C1C)),
+                  tooltip: 'Feedback & Child Safety Report (ફરિયાદ / સુરક્ષા)',
+                  onPressed: () => showInAppFeedbackSafetyDialog(
+                    context: context,
+                    ref: ref,
+                  ),
+                ),
+              ],
             ),
       floatingActionButton: FloatingActionButton(
         onPressed: _openWhatsAppHelp,
@@ -230,6 +241,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
         style: ElevatedButton.styleFrom(
           backgroundColor: const Color(0xFFC49B24),
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+      ),
+      const SizedBox(width: 10),
+
+      // 2b. In-App Feedback & Child Safety Report Button
+      ElevatedButton.icon(
+        onPressed: () => showInAppFeedbackSafetyDialog(
+          context: context,
+          ref: ref,
+        ),
+        icon: const Icon(Icons.flag_rounded, size: 18),
+        label: const Text(
+          'Feedback & Safety Report (ફરિયાદ)',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFFB91C1C),
           foregroundColor: Colors.white,
           elevation: 0,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1472,6 +1504,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF1E3A5F),
                   side: const BorderSide(color: Color(0xFFCBD5E1)),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+              ElevatedButton.icon(
+                onPressed: () => showInAppFeedbackSafetyDialog(
+                  context: context,
+                  ref: ref,
+                ),
+                icon: const Icon(Icons.flag_rounded, size: 18),
+                label: const Text(
+                  'Feedback & Safety Report',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFB91C1C),
+                  foregroundColor: Colors.white,
+                  elevation: 0,
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),

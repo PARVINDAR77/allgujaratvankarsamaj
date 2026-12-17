@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../providers/profile_provider.dart';
 import '../../../../shared/models/profile_model.dart';
+import '../../../../shared/widgets/report_safety_dialog.dart';
 
 class PrivacyContactScreen extends ConsumerStatefulWidget {
   const PrivacyContactScreen({super.key});
@@ -382,19 +383,64 @@ class _PrivacyContactScreenState extends ConsumerState<PrivacyContactScreen> {
                   ),
                   Container(
                     color: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
                     width: double.infinity,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'All Gujarat Vankar Samaj Contact Support',
+                          'In-App Feedback & Child Safety Support',
                           style: TextStyle(color: Colors.black87, fontSize: 16, fontWeight: FontWeight.bold),
                         ),
-                        const SizedBox(height: 24),
-                        _buildContactRow(Icons.email_outlined, 'Email Address', 'support@vankarsamaj.com'),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'Submit feedback or report any safety, harassment, underage, or CSAE concern directly inside the app without leaving the app.',
+                          style: TextStyle(color: Colors.black54, fontSize: 12.5, height: 1.4),
+                        ),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            onPressed: () => showInAppFeedbackSafetyDialog(
+                              context: context,
+                              ref: ref,
+                            ),
+                            icon: const Icon(Icons.flag_rounded, size: 18),
+                            label: const Text(
+                              'Send Feedback / Report Safety Concern (In-App)',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFB91C1C),
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () => context.push('/privacy-policy'),
+                            icon: const Icon(Icons.policy_outlined, size: 18, color: Color(0xFF1E3A5F)),
+                            label: const Text(
+                              'View Child Safety Standards & Privacy Policy',
+                              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFF1E3A5F)),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              side: const BorderSide(color: Color(0xFF1E3A5F)),
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            ),
+                          ),
+                        ),
                         const SizedBox(height: 20),
-                        _buildContactRow(Icons.phone_outlined, 'Phone Number', '+91 98765 43210'),
+                        _buildContactRow(
+                          Icons.email_outlined,
+                          'Child Safety & Support Point of Contact',
+                          'emperorsmartsolutions@gmail.com',
+                        ),
                       ],
                     ),
                   ),

@@ -1,5 +1,5 @@
 export declare class CreateReportDto {
-    targetProfileId: string;
+    targetProfileId?: string;
     reason: string;
     details?: string;
 }

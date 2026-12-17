@@ -12,32 +12,63 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.ReportsService = void 0;
 const common_1 = require("@nestjs/common");
 const prisma_service_1 = require("../prisma/prisma.service");
+const GENERAL_TARGET_SENTINELS = new Set([
+    "GENERAL_FEEDBACK",
+    "CHILD_SAFETY_FEEDBACK",
+    "APP_FEEDBACK",
+    "GENERAL",
+]);
 let ReportsService = class ReportsService {
     constructor(prisma) {
         this.prisma = prisma;
     }
     async createReport(reporterUserId, dto) {
-        const targetProfile = await this.prisma.matrimonialProfile.findUnique({
-            where: { id: dto.targetProfileId },
-        });
-        if (!targetProfile) {
-            throw new common_1.BadRequestException("Target profile not found");
+        const cleanReason = (dto.reason || "").trim().slice(0, 190);
+        if (!cleanReason) {
+            throw new common_1.BadRequestException("Report reason is required");
         }
-        if (targetProfile.userId === reporterUserId) {
-            throw new common_1.BadRequestException("You cannot report yourself");
+        const cleanDetails = dto.details?.trim()
+            ? dto.details.trim().slice(0, 190)
+            : undefined;
+        const rawTarget = (dto.targetProfileId || "").trim();
+        const isGeneralReport = !rawTarget || GENERAL_TARGET_SENTINELS.has(rawTarget.toUpperCase());
+        let resolvedTargetId;
+        if (isGeneralReport) {
+            const lowerReason = cleanReason.toLowerCase();
+            const isChildSafety = lowerReason.includes("child safety") ||
+                lowerReason.includes("csae") ||
+                lowerReason.includes("csam") ||
+                lowerReason.includes("underage");
+            resolvedTargetId = isChildSafety
+                ? "CHILD_SAFETY_FEEDBACK"
+                : "GENERAL_FEEDBACK";
+        }
+        else {
+            const targetProfile = await this.prisma.matrimonialProfile.findUnique({
+                where: { id: rawTarget },
+            });
+            if (!targetProfile) {
+                throw new common_1.BadRequestException("Target profile not found");
+            }
+            if (targetProfile.userId === reporterUserId) {
+                throw new common_1.BadRequestException("You cannot report yourself");
+            }
+            resolvedTargetId = targetProfile.id;
         }
         return this.prisma.report.create({
             data: {
                 reporterUserId,
-                targetProfileId: dto.targetProfileId,
-                reason: dto.reason,
-                details: dto.details,
+                targetProfileId: resolvedTargetId,
+                reason: cleanReason,
+                details: cleanDetails,
             },
         });
     }
     async getMyReports(reporterUserId) {
         return this.prisma.report.findMany({
             where: { reporterUserId },
+            orderBy: { createdAt: "desc" },
+            take: 50,
         });
     }
 };

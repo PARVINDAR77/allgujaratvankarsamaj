@@ -6,6 +6,7 @@ import '../../../../features/advertisements/providers/advertisements_provider.da
 import '../providers/view_badge.dart';
 import '../providers/views_provider.dart';
 import '../widgets/community_navigation_menu.dart';
+import '../../../../shared/widgets/report_safety_dialog.dart';
 import 'community_web_home_screen.dart';
 class MainPosterScreen extends ConsumerStatefulWidget {
   const MainPosterScreen({super.key});
@@ -142,6 +143,52 @@ class _MainPosterScreenState extends ConsumerState<MainPosterScreen> with Widget
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(30),
                                 onTap: () => showCommunityNavigationMenu(context, ref),
+                              ),
+                            ),
+                          ),
+
+                          // 2b. Top-Right In-App Feedback & Child Safety Report Button
+                          Positioned(
+                            right: 10,
+                            top: h * 0.012,
+                            child: Material(
+                              color: const Color(0xFF071630).withValues(alpha: 0.88),
+                              borderRadius: BorderRadius.circular(20),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(20),
+                                onTap: () => showInAppFeedbackSafetyDialog(
+                                  context: context,
+                                  ref: ref,
+                                ),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: const Color(0xFFD4AF37).withValues(alpha: 0.75),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.flag_rounded,
+                                        color: Color(0xFFFFD700),
+                                        size: 15,
+                                      ),
+                                      SizedBox(width: 5),
+                                      Text(
+                                        'Safety / Feedback',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),

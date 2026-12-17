@@ -16,21 +16,26 @@ class CreateReportDto {
 }
 exports.CreateReportDto = CreateReportDto;
 __decorate([
-    (0, swagger_1.ApiProperty)({ description: "The profile ID being reported" }),
-    (0, class_validator_1.IsNotEmpty)(),
-    (0, class_validator_1.IsUUID)(),
+    (0, swagger_1.ApiPropertyOptional)({
+        description: "Optional profile ID being reported. Omit or pass GENERAL_FEEDBACK / CHILD_SAFETY_FEEDBACK for general in-app feedback or safety concerns.",
+    }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MaxLength)(191),
     __metadata("design:type", String)
 ], CreateReportDto.prototype, "targetProfileId", void 0);
 __decorate([
-    (0, swagger_1.ApiProperty)({ description: "The reason for reporting" }),
+    (0, swagger_1.ApiProperty)({ description: "The reason or category for the report / feedback" }),
     (0, class_validator_1.IsNotEmpty)(),
     (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MaxLength)(300),
     __metadata("design:type", String)
 ], CreateReportDto.prototype, "reason", void 0);
 __decorate([
-    (0, swagger_1.ApiPropertyOptional)({ description: "Additional details about the report" }),
+    (0, swagger_1.ApiPropertyOptional)({ description: "Additional details about the report or feedback" }),
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsString)(),
+    (0, class_validator_1.MaxLength)(1000),
     __metadata("design:type", String)
 ], CreateReportDto.prototype, "details", void 0);
 //# sourceMappingURL=create-report.dto.js.map

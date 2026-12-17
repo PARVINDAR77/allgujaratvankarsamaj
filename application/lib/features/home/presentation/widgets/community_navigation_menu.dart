@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../auth/providers/auth_provider.dart';
 import '../../../profile/providers/profile_provider.dart';
 import '../../../profile/presentation/widgets/update_password_dialog.dart';
+import '../../../../shared/widgets/report_safety_dialog.dart';
 
 void showCommunityNavigationMenu(BuildContext context, WidgetRef ref) {
   showModalBottomSheet(
@@ -11,12 +12,14 @@ void showCommunityNavigationMenu(BuildContext context, WidgetRef ref) {
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     barrierColor: Colors.black.withOpacity(0.75),
-    builder: (ctx) => const CommunityNavigationMenu(),
+    builder: (ctx) => CommunityNavigationMenu(parentContext: context),
   );
 }
 
 class CommunityNavigationMenu extends ConsumerWidget {
-  const CommunityNavigationMenu({super.key});
+  final BuildContext parentContext;
+
+  const CommunityNavigationMenu({super.key, required this.parentContext});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -363,6 +366,35 @@ class CommunityNavigationMenu extends ConsumerWidget {
                           onTap: () {
                             Navigator.pop(context);
                             context.push('/advertisement');
+                          },
+                        ),
+                        _buildMenuItem(
+                          context: context,
+                          icon: Icons.flag_rounded,
+                          gujaratiTitle: 'ફરિયાદ / બાળ સુરક્ષા અને પ્રતિસાદ',
+                          englishSubtitle: 'Feedback & Child Safety Report (In-App)',
+                          customIconColor: const Color(0xFFFB7185),
+                          customBgTint: const Color(0xFFB91C1C).withOpacity(0.24),
+                          onTap: () {
+                            Navigator.pop(context);
+                            if (parentContext.mounted) {
+                              showInAppFeedbackSafetyDialog(
+                                context: parentContext,
+                                ref: ref,
+                              );
+                            }
+                          },
+                        ),
+                        _buildMenuItem(
+                          context: context,
+                          icon: Icons.policy_rounded,
+                          gujaratiTitle: 'ગોપનીયતા અને બાળ સુરક્ષા નીતિ',
+                          englishSubtitle: 'Privacy Policy & Child Safety Standards',
+                          customIconColor: const Color(0xFF38BDF8),
+                          customBgTint: const Color(0xFF0284C7).withOpacity(0.20),
+                          onTap: () {
+                            Navigator.pop(context);
+                            context.push('/privacy-policy');
                           },
                         ),
 
