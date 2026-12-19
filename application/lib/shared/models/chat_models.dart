@@ -1,4 +1,7 @@
-const int chatMessageTtlSeconds = 3600; // 1 hour auto-disappearing TTL
+const int chatMessageSeenTtlSeconds = 3600; // 1 hour after receiver views message
+const int chatMessageMaxRetentionDays = 60; // Hard 60-day max retention for all messages
+const int chatMessageMaxRetentionSeconds = chatMessageMaxRetentionDays * 24 * 60 * 60;
+const int chatMessageTtlSeconds = chatMessageSeenTtlSeconds; // Backward-compatible alias
 
 /// Parses a server ISO-8601 UTC timestamp into the user's local device timezone (e.g. IST +05:30).
 /// Any timestamp string without an explicit timezone suffix ('Z' or +/-HH:MM) is treated as UTC
@@ -29,8 +32,26 @@ class ChatMessageModel {
   final String receiverId;
   final String content;
   final bool isRead;
+  final DateTime? readAt;
   final DateTime createdAt;
   final DateTime expiresAt;
+
+  static DateTime _resolveDefaultExpiresAt({
+    required DateTime createdAt,
+    required bool isRead,
+    DateTime? readAt,
+  }) {
+    final maxExpiry = createdAt.add(const Duration(seconds: chatMessageMaxRetentionSeconds));
+    if (isRead && readAt != null) {
+      final seenExpiry = readAt.add(const Duration(seconds: chatMessageSeenTtlSeconds));
+      return seenExpiry.isBefore(maxExpiry) ? seenExpiry : maxExpiry;
+    }
+    if (isRead) {
+      return createdAt.add(const Duration(seconds: chatMessageSeenTtlSeconds));
+    }
+    // Unseen messages are NEVER deleted after 1 hour; capped only at 60 days.
+    return maxExpiry;
+  }
 
   ChatMessageModel({
     required this.id,
@@ -39,18 +60,33 @@ class ChatMessageModel {
     required this.receiverId,
     required this.content,
     required this.isRead,
+    this.readAt,
     required this.createdAt,
     DateTime? expiresAt,
-  }) : expiresAt = expiresAt ?? createdAt.add(const Duration(seconds: chatMessageTtlSeconds));
+  }) : expiresAt = expiresAt ??
+            _resolveDefaultExpiresAt(
+              createdAt: createdAt,
+              isRead: isRead,
+              readAt: readAt,
+            );
 
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
     final created = parseServerTimestampToLocal(
       json['createdAt'] ?? json['created_at'],
     );
+    final isRead = json['isRead'] == true || json['is_read'] == 1 || json['is_read'] == true;
+    final rawReadAt = json['readAt'] ?? json['read_at'];
+    final readAt = (isRead && rawReadAt != null && rawReadAt.toString().trim().isNotEmpty)
+        ? parseServerTimestampToLocal(rawReadAt)
+        : null;
     final rawExpires = json['expiresAt'] ?? json['expires_at'];
     final expires = rawExpires != null
         ? parseServerTimestampToLocal(rawExpires)
-        : created.add(const Duration(seconds: chatMessageTtlSeconds));
+        : _resolveDefaultExpiresAt(
+            createdAt: created,
+            isRead: isRead,
+            readAt: readAt,
+          );
 
     return ChatMessageModel(
       id: json['id']?.toString() ?? '',
@@ -58,7 +94,8 @@ class ChatMessageModel {
       senderId: json['senderId']?.toString() ?? json['sender_id']?.toString() ?? '',
       receiverId: json['receiverId']?.toString() ?? json['receiver_id']?.toString() ?? '',
       content: json['content']?.toString() ?? '',
-      isRead: json['isRead'] == true || json['is_read'] == 1 || json['is_read'] == true,
+      isRead: isRead,
+      readAt: readAt,
       createdAt: created,
       expiresAt: expires,
     );

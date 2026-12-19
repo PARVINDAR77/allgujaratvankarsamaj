@@ -1,6 +1,11 @@
 import { OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { PrismaService } from "../prisma/prisma.service";
 import { SendMessageDto } from "./dto/send-message.dto";
+export declare const CHAT_SEEN_TTL_SECONDS = 3600;
+export declare const CHAT_SEEN_TTL_MS: number;
+export declare const CHAT_MAX_RETENTION_DAYS = 60;
+export declare const CHAT_MAX_RETENTION_SECONDS: number;
+export declare const CHAT_MAX_RETENTION_MS: number;
 export declare const CHAT_MESSAGE_TTL_SECONDS = 3600;
 export declare const CHAT_MESSAGE_TTL_MS: number;
 export declare class ChatService implements OnModuleInit, OnModuleDestroy {
@@ -10,9 +15,23 @@ export declare class ChatService implements OnModuleInit, OnModuleDestroy {
     constructor(prisma: PrismaService);
     onModuleInit(): void;
     onModuleDestroy(): void;
-    private getExpirationCutoff;
+    private ensureReadAtColumn;
+    private getSeenExpirationCutoff;
+    private getMaxRetentionCutoff;
+    private buildExpiredMessagesWhere;
+    private buildActiveMessagesWhere;
+    private parseValidDate;
     private serializeMessage;
-    purgeExpiredMessages(conversationIds?: string[]): Promise<number>;
+    extractChatMediaFilenames(contents: Array<string | null | undefined>): string[];
+    cleanupUnreferencedMediaFiles(filenames: string[]): Promise<number>;
+    private syncConversationPreviews;
+    purgeExpiredMessages(conversationIds?: string[], now?: Date): Promise<{
+        deletedCount: number;
+        syncedPreviews: Map<string, {
+            lastMessage: string | null;
+            lastMessageAt: Date | null;
+        }>;
+    }>;
     private getMyProfile;
     getUserConversations(userId: string): Promise<{
         id: string;
@@ -34,13 +53,14 @@ export declare class ChatService implements OnModuleInit, OnModuleDestroy {
             photos: string;
             id: string;
         };
-        lastMessage: string;
-        lastMessageAt: string;
+        lastMessage: any;
+        lastMessageAt: any;
         unreadCount: number;
         isConnectionActive: boolean;
         interestId: string;
         serverTime: string;
         disappearingMessagesSeconds: number;
+        maxRetentionDays: number;
         createdAt: string;
     }[]>;
     getConversationMessages(userId: string, conversationId: string): Promise<{
@@ -65,6 +85,8 @@ export declare class ChatService implements OnModuleInit, OnModuleDestroy {
         isConnectionActive: boolean;
         serverTime: string;
         disappearingMessagesSeconds: number;
+        maxRetentionDays: number;
+        maxRetentionSeconds: number;
         messages: any[];
     }>;
     getOrCreateConversationWithPartner(userId: string, partnerProfileId: string): Promise<{
@@ -89,6 +111,8 @@ export declare class ChatService implements OnModuleInit, OnModuleDestroy {
         isConnectionActive: boolean;
         serverTime: string;
         disappearingMessagesSeconds: number;
+        maxRetentionDays: number;
+        maxRetentionSeconds: number;
         messages: any[];
     }>;
     sendMessage(userId: string, dto: SendMessageDto): Promise<any>;

@@ -35,6 +35,9 @@ let JwtStrategy = class JwtStrategy extends (0, passport_1.PassportStrategy)(pas
         this.usersService = usersService;
     }
     async validate(payload) {
+        if (payload?.type === "mobile_refresh") {
+            throw new common_1.UnauthorizedException("Invalid access token type");
+        }
         const userWithProfile = await this.usersService.findByIdWithProfile(payload.sub);
         if (!userWithProfile || userWithProfile.status !== "ACTIVE") {
             throw new common_1.UnauthorizedException("Unauthorized access");

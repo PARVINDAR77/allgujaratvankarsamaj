@@ -6,8 +6,9 @@ import { UsersService } from "../../users/users.service";
 
 export interface JwtPayload {
   sub: string;
-  email: string;
-  role: string;
+  email?: string;
+  role?: string;
+  type?: string;
 }
 
 import { Request } from "express";
@@ -37,6 +38,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
+    if (payload?.type === "mobile_refresh") {
+      throw new UnauthorizedException("Invalid access token type");
+    }
     const userWithProfile = await this.usersService.findByIdWithProfile(payload.sub);
     if (!userWithProfile || userWithProfile.status !== "ACTIVE") {
       throw new UnauthorizedException("Unauthorized access");

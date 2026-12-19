@@ -26,47 +26,24 @@ export declare class AuthService {
     private buildLockoutException;
     private clearLockoutKeys;
     register(dto: RegisterDto): Promise<any>;
+    private buildPasswordFingerprint;
+    private signMobileRefreshToken;
+    private buildUserSessionData;
     login(dto: LoginDto, clientIp?: string): Promise<{
-        accessToken: string;
-        user: {
-            permissions: string[];
-            isVerified: boolean;
-            hasProfile: boolean;
-            profileStatus: string;
-            status: import(".prisma/client").$Enums.Status;
-            name: string | null;
-            gender: import(".prisma/client").$Enums.Gender | null;
-            id: string;
-            isPhoneVerified: boolean;
-            isEmailVerified: boolean;
-            createdAt: Date;
-            updatedAt: Date;
-            email: string | null;
-            phone: string | null;
-            role: import(".prisma/client").$Enums.Role;
-        };
+        user: any;
         tokenType: string;
         expiresIn: string;
-    }>;
-    refreshMobileSession(userId: string): Promise<{
+        refreshToken?: string;
         accessToken: string;
-        user: {
-            permissions: string[];
-            isVerified: boolean;
-            hasProfile: boolean;
-            profileStatus: string;
-            status: import(".prisma/client").$Enums.Status;
-            name: string | null;
-            gender: import(".prisma/client").$Enums.Gender | null;
-            id: string;
-            isPhoneVerified: boolean;
-            isEmailVerified: boolean;
-            createdAt: Date;
-            updatedAt: Date;
-            email: string | null;
-            phone: string | null;
-            role: import(".prisma/client").$Enums.Role;
-        };
+    }>;
+    refreshMobileSession(input: string | {
+        userId?: string;
+        refreshToken?: string;
+        bearerToken?: string;
+    }): Promise<{
+        accessToken: string;
+        refreshToken: string;
+        user: any;
         tokenType: string;
         expiresIn: string;
     }>;

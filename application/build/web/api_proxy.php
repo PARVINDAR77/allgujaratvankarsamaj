@@ -64,7 +64,7 @@ if ($matchedOrigin !== null) {
     header("Vary: Origin");
 }
 
-$reqHeaders = $_SERVER['HTTP_ACCESS_CONTROL_REQUEST_HEADERS'] ?? 'Authorization, Content-Type, Accept, Origin, X-Requested-With, X-Request-ID, Cache-Control, Pragma';
+$reqHeaders = $_SERVER['HTTP_ACCESS_CONTROL_REQUEST_HEADERS'] ?? 'Authorization, Content-Type, Accept, Origin, X-Requested-With, X-Request-ID, X-Client-Platform, Cache-Control, Pragma';
 header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
 header("Access-Control-Allow-Headers: $reqHeaders");
 header('Access-Control-Max-Age: 86400');
@@ -77,7 +77,7 @@ if ($method === 'OPTIONS') {
 
 // 1.1 Direct MySQL schema validation via PHP PDO (Non-blocking, cached for 1 hour)
 function ensure_direct_schema_sync($project_dir) {
-    $flag = sys_get_temp_dir() . '/vankar_schema_synced_v4.flag';
+    $flag = sys_get_temp_dir() . '/vankar_schema_synced_v5.flag';
     if (file_exists($flag) && (time() - (int)@filemtime($flag)) < 3600) {
         return;
     }
@@ -129,6 +129,10 @@ function ensure_direct_schema_sync($project_dir) {
         $col2 = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'verification_requests' AND COLUMN_NAME = 'document_back_url'")->fetch();
         if (!$col2) {
             $pdo->exec("ALTER TABLE verification_requests ADD COLUMN document_back_url VARCHAR(255) NULL");
+        }
+        $col3 = $pdo->query("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'chat_messages' AND COLUMN_NAME = 'read_at'")->fetch();
+        if (!$col3) {
+            $pdo->exec("ALTER TABLE chat_messages ADD COLUMN read_at DATETIME(3) NULL");
         }
         @touch($flag);
     } catch (Exception $e) {

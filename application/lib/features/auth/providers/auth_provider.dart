@@ -107,6 +107,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
   final SecureStorageService _storage;
   final Dio _dio;
   final bool _isWeb;
+  Future<bool>? _inFlightMobileRefresh;
+  DateTime? _lastSilentRefreshAt;
 
   AuthNotifier(
     this._storage,
@@ -118,71 +120,99 @@ class AuthNotifier extends StateNotifier<AuthState> {
     _checkAuth();
   }
 
-  /// Decodes a JWT payload and checks expiration. Returns null if invalid or expired.
-  static UserModel? decodeJwtToken(String token) {
+  static Map<String, dynamic>? _decodeJwtPayloadMap(String token) {
     try {
       final parts = token.split('.');
       if (parts.length != 3) return null;
-
-      final payload = parts[1];
-      final normalized = base64Url.normalize(payload);
+      final normalized = base64Url.normalize(parts[1]);
       final decoded = utf8.decode(base64Url.decode(normalized));
-
       final data = jsonDecode(decoded);
-      if (data is! Map<String, dynamic>) return null;
-
-      // Check token expiration if 'exp' is present
-      if (data['exp'] != null) {
-        final expSeconds = data['exp'] is int
-            ? data['exp'] as int
-            : int.tryParse(data['exp'].toString());
-        if (expSeconds != null) {
-          final expDate = DateTime.fromMillisecondsSinceEpoch(expSeconds * 1000);
-          if (DateTime.now().isAfter(expDate)) {
-            debugPrint('[Auth] JWT Token expired at $expDate');
-            return null;
-          }
-        }
-      }
-
-      return UserModel(
-        id: data['sub']?.toString() ?? '',
-        email: data['email']?.toString() ?? '',
-        role: data['role']?.toString() ?? 'USER',
-        status: 'ACTIVE',
-        isVerified: data['isVerified'] == true,
-        hasProfile: data['hasProfile'] == true,
-      );
+      return data is Map<String, dynamic> ? data : null;
     } catch (e) {
       debugPrint('[Auth] JWT Decode error: $e');
       return null;
     }
   }
 
+  static DateTime? getJwtExpiry(String token) {
+    final data = _decodeJwtPayloadMap(token);
+    if (data == null || data['exp'] == null) return null;
+    final expSeconds = data['exp'] is int
+        ? data['exp'] as int
+        : int.tryParse(data['exp'].toString());
+    if (expSeconds == null) return null;
+    return DateTime.fromMillisecondsSinceEpoch(expSeconds * 1000);
+  }
+
+  static bool isJwtUnexpired(String token) {
+    final data = _decodeJwtPayloadMap(token);
+    if (data == null) return false;
+    final expDate = getJwtExpiry(token);
+    if (expDate != null && DateTime.now().isAfter(expDate)) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Decodes a JWT payload and checks expiration. Returns null if invalid or expired.
+  static UserModel? decodeJwtToken(String token) {
+    final data = _decodeJwtPayloadMap(token);
+    if (data == null) return null;
+
+    // Check token expiration if 'exp' is present
+    final expDate = getJwtExpiry(token);
+    if (expDate != null && DateTime.now().isAfter(expDate)) {
+      debugPrint('[Auth] JWT Token expired at $expDate');
+      return null;
+    }
+
+    return UserModel(
+      id: data['sub']?.toString() ?? '',
+      email: data['email']?.toString() ?? '',
+      role: data['role']?.toString() ?? 'USER',
+      status: 'ACTIVE',
+      isVerified: data['isVerified'] == true,
+      hasProfile: data['hasProfile'] == true,
+    );
+  }
+
   /// Mobile-only startup pre-hydration: restores a previously logged-in session
-  /// synchronously before runApp() so the login screen never appears again on mobile.
+  /// synchronously before runApp() so the login screen NEVER appears again on mobile,
+  /// even if the access token expired and needs background rotation via refreshToken.
   static Future<AuthState> hydrateMobileInitialState(
     SecureStorageService storage,
   ) async {
     try {
       final token = await storage.getToken();
-      if (token == null || token.trim().isEmpty) {
-        return AuthState.unauthenticated();
+      final refreshToken = await storage.getRefreshToken();
+
+      UserModel? decodedUser;
+      if (token != null && token.trim().isNotEmpty) {
+        decodedUser = decodeJwtToken(token);
       }
 
-      final decodedUser = decodeJwtToken(token);
-      if (decodedUser == null) {
+      // If access token is missing or expired, fall back to a valid mobile refreshToken
+      final hasValidRefresh =
+          refreshToken != null && refreshToken.trim().isNotEmpty && isJwtUnexpired(refreshToken);
+
+      if (decodedUser == null && !hasValidRefresh) {
         await storage.deleteToken();
+        await storage.deleteRefreshToken();
         await storage.deleteUserData();
         return AuthState.unauthenticated();
       }
 
-      UserModel resolvedUser = decodedUser;
+      UserModel? resolvedUser = decodedUser;
       try {
         final cachedData = await storage.getUserData();
         if (cachedData != null) {
           final cachedUser = UserModel.fromJson(cachedData);
-          if (cachedUser.id == decodedUser.id ||
+          if (decodedUser == null) {
+            final refreshSub = _decodeJwtPayloadMap(refreshToken!)?['sub']?.toString() ?? '';
+            if (refreshSub.isEmpty || cachedUser.id == refreshSub) {
+              resolvedUser = cachedUser;
+            }
+          } else if (cachedUser.id == decodedUser.id ||
               (decodedUser.email.isNotEmpty && cachedUser.email == decodedUser.email)) {
             resolvedUser = cachedUser.copyWith(
               hasProfile: cachedUser.hasProfile || decodedUser.hasProfile,
@@ -194,6 +224,22 @@ class AuthNotifier extends StateNotifier<AuthState> {
         debugPrint('[Auth] Mobile hydrate cached user error: $e');
       }
 
+      if (resolvedUser == null && hasValidRefresh) {
+        final refreshData = _decodeJwtPayloadMap(refreshToken!);
+        resolvedUser = UserModel(
+          id: refreshData?['sub']?.toString() ?? '',
+          email: '',
+          role: 'USER',
+          status: 'ACTIVE',
+          isVerified: false,
+          hasProfile: false,
+        );
+      }
+
+      if (resolvedUser == null) {
+        return AuthState.unauthenticated();
+      }
+
       return AuthState.authenticated(resolvedUser);
     } catch (e) {
       debugPrint('[Auth] Mobile hydrate error: $e');
@@ -203,54 +249,174 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   UserModel? _decodeToken(String token) => decodeJwtToken(token);
 
-  Future<void> _refreshMobileTokenSilently(UserModel currentUser) async {
-    if (_isWeb) return;
-    if (currentUser.role.toUpperCase() != 'USER') return;
+  /// Single-flight mobile-only session refresh/recovery.
+  /// Returns `true` when fresh tokens were saved, `false` otherwise.
+  /// Only logs the user out if the server explicitly responds with 401/403
+  /// (e.g. account deactivated, deleted, or password changed).
+  Future<bool> tryRecoverMobileSession({UserModel? fallbackUser}) async {
+    if (_isWeb) return false;
+    final existing = _inFlightMobileRefresh;
+    if (existing != null) return existing;
+
+    final future = _executeMobileRefresh(fallbackUser: fallbackUser);
+    _inFlightMobileRefresh = future;
     try {
+      return await future;
+    } finally {
+      if (identical(_inFlightMobileRefresh, future)) {
+        _inFlightMobileRefresh = null;
+      }
+    }
+  }
+
+  Future<bool> _executeMobileRefresh({UserModel? fallbackUser}) async {
+    try {
+      final refreshToken = await _storage.getRefreshToken();
+      final accessToken = await _storage.getToken();
+
+      final hasRefresh = refreshToken != null && refreshToken.trim().isNotEmpty;
+      final hasAccess = accessToken != null && accessToken.trim().isNotEmpty;
+      if (!hasRefresh && !hasAccess) {
+        return false;
+      }
+
       final res = await _dio.post(
         '/auth/refresh-mobile',
-        options: Options(headers: {'X-Client-Platform': 'mobile'}),
+        data: {
+          if (hasRefresh) 'refreshToken': refreshToken.trim(),
+        },
+        options: Options(
+          headers: {
+            'X-Client-Platform': 'mobile',
+            if (hasAccess) 'Authorization': 'Bearer ${accessToken.trim()}',
+          },
+          extra: const {'skipAuthRetry': true},
+        ),
       );
+
       final data = res.data;
       if (data is Map<String, dynamic>) {
-        final refreshedToken = data['accessToken']?.toString();
-        if (refreshedToken != null && refreshedToken.trim().isNotEmpty) {
-          await _storage.saveToken(refreshedToken.trim());
+        final newAccess = data['accessToken']?.toString();
+        final newRefresh = data['refreshToken']?.toString();
+
+        if (newAccess != null && newAccess.trim().isNotEmpty) {
+          await _storage.saveToken(newAccess.trim());
+        } else {
+          return false;
         }
+        if (newRefresh != null && newRefresh.trim().isNotEmpty) {
+          await _storage.saveRefreshToken(newRefresh.trim());
+        }
+
+        final baseUser = fallbackUser ?? state.user ?? _decodeToken(newAccess.trim());
         final userData = data['user'];
+        UserModel? merged;
         if (userData is Map<String, dynamic>) {
           final refreshedUser = UserModel.fromJson(userData);
-          final merged = refreshedUser.copyWith(
-            hasProfile: refreshedUser.hasProfile || currentUser.hasProfile,
-            isVerified: refreshedUser.isVerified || currentUser.isVerified,
+          merged = refreshedUser.copyWith(
+            hasProfile: refreshedUser.hasProfile || (baseUser?.hasProfile ?? false),
+            isVerified: refreshedUser.isVerified || (baseUser?.isVerified ?? false),
           );
+        } else {
+          merged = baseUser;
+        }
+
+        if (merged != null) {
           if (mounted) {
             state = AuthState.authenticated(merged);
           }
           await _storage.saveUserData(merged.toJson());
         }
+
+        _lastSilentRefreshAt = DateTime.now();
+        return true;
       }
+      return false;
+    } on DioException catch (e) {
+      final code = e.response?.statusCode;
+      if (code == 401 || code == 403) {
+        debugPrint('[Auth] Mobile refresh explicitly rejected ($code) — clearing session');
+        await _storage.deleteToken();
+        await _storage.deleteRefreshToken();
+        await _storage.deleteUserData();
+        if (mounted) {
+          state = AuthState.unauthenticated();
+        }
+        return false;
+      }
+      // Offline / timeout / 5xx: NEVER log out on mobile
+      debugPrint('[Auth] Silent mobile token refresh deferred (network/server): $e');
+      return false;
     } catch (e) {
-      // Never force logout on silent mobile token renewal failure (e.g. offline)
       debugPrint('[Auth] Silent mobile token refresh skipped: $e');
+      return false;
+    }
+  }
+
+  /// Called on mobile (!kIsWeb) whenever the app resumes from background.
+  /// Keeps the rolling session evergreen without ever flashing the login screen.
+  Future<void> onMobileAppResumed() async {
+    if (_isWeb || !state.isAuthenticated) return;
+    final token = await _storage.getToken();
+    final refreshToken = await _storage.getRefreshToken();
+    final needsUpgrade = refreshToken == null || refreshToken.trim().isEmpty;
+    final expiry = token != null ? getJwtExpiry(token) : null;
+    final expiringSoon =
+        expiry == null || expiry.isBefore(DateTime.now().add(const Duration(days: 30)));
+    final cooledDown = _lastSilentRefreshAt == null ||
+        DateTime.now().difference(_lastSilentRefreshAt!) >= const Duration(hours: 6);
+
+    if (needsUpgrade || expiringSoon || cooledDown) {
+      await tryRecoverMobileSession();
     }
   }
 
   Future<void> _checkAuth() async {
     try {
-      final token = await _storage.getToken();
+      var token = await _storage.getToken();
+      final refreshToken = _isWeb ? null : await _storage.getRefreshToken();
+      final hasValidRefresh =
+          !_isWeb && refreshToken != null && refreshToken.trim().isNotEmpty && isJwtUnexpired(refreshToken);
+
       if (token == null || token.trim().isEmpty) {
-        await _storage.deleteUserData();
-        state = AuthState.unauthenticated();
-        return;
+        if (hasValidRefresh) {
+          // Access token missing on mobile, but valid refreshToken exists -> recover silently!
+          final recovered = await tryRecoverMobileSession();
+          if (recovered) {
+            token = await _storage.getToken();
+          } else {
+            return;
+          }
+        } else {
+          await _storage.deleteUserData();
+          state = AuthState.unauthenticated();
+          return;
+        }
       }
 
-      final decodedUser = _decodeToken(token);
+      var decodedUser = token != null ? _decodeToken(token) : null;
       if (decodedUser == null) {
-        // Token is invalid or expired, clean up
-        await _storage.deleteToken();
-        await _storage.deleteUserData();
-        state = AuthState.unauthenticated();
+        if (hasValidRefresh) {
+          // Access token expired on mobile -> rotate seamlessly via refreshToken without showing login
+          final recovered = await tryRecoverMobileSession();
+          if (recovered) {
+            token = await _storage.getToken();
+            decodedUser = token != null ? _decodeToken(token) : state.user;
+          } else {
+            // If offline/5xx, stay authenticated on mobile; if explicit 401, already unauthenticated
+            return;
+          }
+        } else {
+          // Token is invalid or expired, clean up
+          await _storage.deleteToken();
+          await _storage.deleteRefreshToken();
+          await _storage.deleteUserData();
+          state = AuthState.unauthenticated();
+          return;
+        }
+      }
+
+      if (decodedUser == null) {
         return;
       }
 
@@ -288,8 +454,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
       }
 
       // Fetch fresh user profile details from /auth/me
+      bool refreshedDuringCheck = false;
       try {
-        final meRes = await _dio.get('/auth/me');
+        final meRes = await _dio.get(
+          '/auth/me',
+          options: Options(extra: const {'skipAuthRetry': true}),
+        );
         if (meRes.data != null && meRes.data is Map<String, dynamic>) {
           final meUser = UserModel.fromJson(meRes.data);
           final effectiveHasProfile = meUser.hasProfile || (resolvedUser?.hasProfile ?? false) || decodedUser.hasProfile;
@@ -301,13 +471,38 @@ class AuthNotifier extends StateNotifier<AuthState> {
         }
       } on DioException catch (e) {
         if (e.response?.statusCode == 401) {
-          // Server explicitly rejected token (e.g. account deactivated or revoked)
-          await _storage.deleteToken();
-          await _storage.deleteUserData();
-          state = AuthState.unauthenticated();
-          return;
+          if (!_isWeb) {
+            // On mobile, FIRST attempt silent recovery via mobile refresh token before logging out!
+            final recovered = await tryRecoverMobileSession(fallbackUser: resolvedUser ?? decodedUser);
+            if (recovered) {
+              refreshedDuringCheck = true;
+              try {
+                final retryMe = await _dio.get(
+                  '/auth/me',
+                  options: Options(extra: const {'skipAuthRetry': true}),
+                );
+                if (retryMe.data != null && retryMe.data is Map<String, dynamic>) {
+                  final meUser = UserModel.fromJson(retryMe.data);
+                  resolvedUser = meUser.copyWith(
+                    hasProfile: meUser.hasProfile || (resolvedUser?.hasProfile ?? false),
+                    isVerified: meUser.isVerified || (resolvedUser?.isVerified ?? false),
+                  );
+                }
+              } catch (_) {}
+            } else {
+              // If refresh got explicit 401, state is already unauthenticated; if offline, keep session
+              return;
+            }
+          } else {
+            // On web: keep exact existing 401 logout behavior
+            await _storage.deleteToken();
+            await _storage.deleteUserData();
+            state = AuthState.unauthenticated();
+            return;
+          }
+        } else {
+          debugPrint('[Auth] /auth/me fetch error (keeping session): $e');
         }
-        debugPrint('[Auth] /auth/me fetch error (keeping session): $e');
       } catch (e) {
         debugPrint('[Auth] /auth/me fetch error: $e');
       }
@@ -352,9 +547,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       state = AuthState.authenticated(finalUser);
       await _storage.saveUserData(finalUser.toJson());
 
-      // On mobile only (!kIsWeb), silently renew rolling 365-day session token in background
-      if (!_isWeb) {
-        await _refreshMobileTokenSilently(finalUser);
+      // On mobile only (!kIsWeb), silently renew rolling 365d access + 10y refresh token
+      if (!_isWeb && !refreshedDuringCheck) {
+        await tryRecoverMobileSession(fallbackUser: finalUser);
       }
       return;
     } catch (e) {
@@ -402,8 +597,12 @@ class AuthNotifier extends StateNotifier<AuthState> {
       );
 
       final token = response.data['accessToken'];
+      final refreshToken = response.data['refreshToken']?.toString();
       if (token != null) {
         await _storage.saveToken(token);
+        if (!_isWeb && refreshToken != null && refreshToken.trim().isNotEmpty) {
+          await _storage.saveRefreshToken(refreshToken.trim());
+        }
         await _storage.clearLoginLockout();
         var user = _decodeToken(token);
         final userData = response.data['user'];
@@ -662,9 +861,10 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   Future<bool> checkVerificationStatus() async {
-    if (!state.isAuthenticated || state.user == null) return false;
+    if (!mounted || !state.isAuthenticated || state.user == null) return false;
     try {
       final res = await _dio.get('/verifications/my-status');
+      if (!mounted || state.user == null) return false;
       if (res.data != null && res.data is Map<String, dynamic>) {
         final isVerified = res.data['isVerified'] == true ||
             res.data['isVerified'] == 1 ||
@@ -678,14 +878,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
             isVerified: isVerified,
             hasProfile: hasProfile,
           );
-          state = AuthState.authenticated(updated);
+          if (mounted) {
+            state = AuthState.authenticated(updated);
+          }
           await _storage.saveUserData(updated.toJson());
         }
         return isVerified;
       }
     } catch (e) {
+      if (!mounted) return false;
       try {
         final res = await _dio.get('/profiles/me');
+        if (!mounted || state.user == null) return false;
         if (res.data != null && res.data is Map<String, dynamic>) {
           final isVerified = res.data['isVerified'] == true ||
               res.data['isVerified'] == 1 ||
@@ -696,20 +900,26 @@ class AuthNotifier extends StateNotifier<AuthState> {
               isVerified: isVerified,
               hasProfile: hasProfile,
             );
-            state = AuthState.authenticated(updated);
+            if (mounted) {
+              state = AuthState.authenticated(updated);
+            }
             await _storage.saveUserData(updated.toJson());
           }
           return isVerified;
         }
       } catch (_) {}
     }
+    if (!mounted) return false;
     return state.user?.isVerified ?? false;
   }
 
   Future<void> logout() async {
     await _storage.deleteToken();
+    await _storage.deleteRefreshToken();
     await _storage.deleteUserData();
-    state = AuthState.unauthenticated();
+    if (mounted) {
+      state = AuthState.unauthenticated();
+    }
   }
 
   Future<Map<String, dynamic>> requestPasswordReset(String identifier) async {

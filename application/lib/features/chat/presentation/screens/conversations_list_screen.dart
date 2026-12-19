@@ -121,7 +121,7 @@ class ConversationsListScreen extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'ઓટો-ડિલીટ ચેટ: બધા સંદેશા 1 કલાક પછી આપમેળે ગાયબ થઈ જશે. (Messages disappear after 1 hour)',
+                        'ઓટો-ડિલીટ ચેટ: મેસેજ જોયા (Seen) પછી 1 કલાકમાં અને તમામ મેસેજ મહત્તમ 60 દિવસમાં આપમેળે ડિલીટ થશે. (1 hr after seen • Max 60 days)',
                         style: TextStyle(fontSize: 11.5, color: Colors.amber.shade900, fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -249,7 +249,7 @@ class ConversationsListScreen extends ConsumerWidget {
                                 conv.lastMessage != null
                                     ? ChatMedia.previewText(conv.lastMessage)
                                     : (conv.isConnectionActive
-                                        ? 'વાતચીત શરૂ કરો • સંદેશા 1 કલાકમાં ઓટો-ડિલીટ થાય છે'
+                                        ? 'વાતચીત શરૂ કરો • જોયા પછી 1 કલાકમાં અને મહત્તમ 60 દિવસમાં ઓટો-ડિલીટ'
                                         : 'કનેક્શન રદ કરવામાં આવ્યું છે.'),
                                 style: TextStyle(
                                   fontSize: 13,

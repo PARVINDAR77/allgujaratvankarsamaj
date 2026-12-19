@@ -13,6 +13,7 @@ import 'package:application/shared/utils/location_filter_helper.dart';
 
 class _InMemorySecureStorage extends SecureStorageService {
   String? token;
+  String? refreshToken;
   Map<String, dynamic>? userData;
 
   @override
@@ -26,6 +27,19 @@ class _InMemorySecureStorage extends SecureStorageService {
   @override
   Future<void> deleteToken() async {
     token = null;
+  }
+
+  @override
+  Future<void> saveRefreshToken(String value) async {
+    refreshToken = value;
+  }
+
+  @override
+  Future<String?> getRefreshToken() async => refreshToken;
+
+  @override
+  Future<void> deleteRefreshToken() async {
+    refreshToken = null;
   }
 
   @override
@@ -246,6 +260,137 @@ void main() {
       final webLoginCall = mobileRequests.firstWhere((r) => r['path'] == '/auth/login');
       expect((webLoginCall['data'] as Map)['clientPlatform'], 'web');
       expect(webLoginCall['platformHeader'], 'web');
+    });
+
+    test('hydrateMobileInitialState keeps session alive when access token expired but valid mobile refreshToken exists', () async {
+      final storage = _InMemorySecureStorage();
+      final expiredAccess = _makeJwt(
+        sub: 'user-refresh-1',
+        email: 'member@vankarsamaj.org',
+        exp: DateTime.now().subtract(const Duration(days: 2)),
+      );
+      final validRefresh = _makeJwt(
+        sub: 'user-refresh-1',
+        email: 'member@vankarsamaj.org',
+        exp: DateTime.now().add(const Duration(days: 3650)),
+      );
+      await storage.saveToken(expiredAccess);
+      await storage.saveRefreshToken(validRefresh);
+      await storage.saveUserData({
+        'id': 'user-refresh-1',
+        'email': 'member@vankarsamaj.org',
+        'role': 'USER',
+        'status': 'ACTIVE',
+        'isVerified': true,
+        'hasProfile': true,
+      });
+
+      final state = await AuthNotifier.hydrateMobileInitialState(storage);
+
+      expect(state.isAuthenticated, isTrue);
+      expect(state.user?.id, 'user-refresh-1');
+      expect(state.user?.isVerified, isTrue);
+      expect(storage.refreshToken, validRefresh);
+    });
+
+    test('SecureStorageService.pickBestJwt prefers newer unexpired token over stale expired token', () {
+      final stale = _makeJwt(
+        sub: 'u1',
+        email: 'u1@vankarsamaj.org',
+        exp: DateTime.now().subtract(const Duration(hours: 2)),
+      );
+      final fresh = _makeJwt(
+        sub: 'u1',
+        email: 'u1@vankarsamaj.org',
+        exp: DateTime.now().add(const Duration(days: 365)),
+      );
+      expect(SecureStorageService.pickBestJwt(stale, fresh), fresh);
+      expect(SecureStorageService.pickBestJwt(fresh, stale), fresh);
+    });
+
+    test('mobile auto-recovers when access token expired via refreshToken, and logs out only if refresh also returns 401', () async {
+      final storage = _InMemorySecureStorage();
+      final expiredAccess = _makeJwt(
+        sub: 'u-recover',
+        email: 'recover@vankarsamaj.org',
+        exp: DateTime.now().subtract(const Duration(hours: 1)),
+      );
+      final validRefresh = _makeJwt(
+        sub: 'u-recover',
+        email: 'recover@vankarsamaj.org',
+        exp: DateTime.now().add(const Duration(days: 3650)),
+      );
+      final freshAccess = _makeJwt(
+        sub: 'u-recover',
+        email: 'recover@vankarsamaj.org',
+        exp: DateTime.now().add(const Duration(days: 365)),
+      );
+      final rotatedRefresh = _makeJwt(
+        sub: 'u-recover',
+        email: 'recover@vankarsamaj.org',
+        exp: DateTime.now().add(const Duration(days: 3650)),
+      );
+
+      await storage.saveToken(expiredAccess);
+      await storage.saveRefreshToken(validRefresh);
+      await storage.saveUserData({
+        'id': 'u-recover',
+        'email': 'recover@vankarsamaj.org',
+        'role': 'ADMIN',
+        'status': 'ACTIVE',
+        'isVerified': true,
+        'hasProfile': true,
+      });
+
+      final recoveryDio = Dio()
+        ..interceptors.add(InterceptorsWrapper(
+          onRequest: (options, handler) {
+            if (options.path == '/auth/refresh-mobile') {
+              expect((options.data as Map)['refreshToken'], validRefresh);
+              return handler.resolve(Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {
+                  'accessToken': freshAccess,
+                  'refreshToken': rotatedRefresh,
+                  'user': {
+                    'id': 'u-recover',
+                    'email': 'recover@vankarsamaj.org',
+                    'role': 'ADMIN',
+                    'status': 'ACTIVE',
+                    'isVerified': true,
+                    'hasProfile': true,
+                  },
+                },
+              ));
+            }
+            return handler.resolve(Response(
+              requestOptions: options,
+              statusCode: 200,
+              data: {
+                'id': 'u-recover',
+                'email': 'recover@vankarsamaj.org',
+                'role': 'ADMIN',
+                'status': 'ACTIVE',
+                'isVerified': true,
+                'hasProfile': true,
+              },
+            ));
+          },
+        ));
+
+      final initialState = await AuthNotifier.hydrateMobileInitialState(storage);
+      final notifier = AuthNotifier(
+        storage,
+        recoveryDio,
+        initialState: initialState,
+        isWeb: false,
+      );
+      await Future.delayed(const Duration(milliseconds: 60));
+
+      expect(notifier.state.isAuthenticated, isTrue);
+      expect(storage.token, freshAccess);
+      expect(storage.refreshToken, rotatedRefresh);
     });
 
     test('mobile preserves session when offline (network error) and logs out on explicit 401', () async {

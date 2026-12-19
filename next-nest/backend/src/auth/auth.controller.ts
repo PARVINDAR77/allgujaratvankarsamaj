@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   HttpCode,
   HttpStatus,
@@ -190,23 +191,46 @@ export class AuthController {
       message: "Login successful",
       user: authResult.user,
       accessToken: authResult.accessToken, // Retained for Flutter compatibility
+      ...(authResult.refreshToken ? { refreshToken: authResult.refreshToken } : {}),
       tokenType: "Bearer",
       expiresIn: authResult.expiresIn,
     };
   }
 
   @Post("refresh-mobile")
-  @UseGuards(JwtAuthGuard)
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: "Silently renew long-lived session token for mobile app users only",
+    summary:
+      "Silently renew long-lived session tokens for mobile app clients only (accepts refreshToken or valid mobile Bearer token)",
   })
-  @ApiResponse({ status: 200, description: "Mobile session token refreshed" })
+  @ApiResponse({ status: 200, description: "Mobile session tokens refreshed" })
   @ApiResponse({ status: 401, description: "Unauthorized access" })
-  async refreshMobileSession(@Request() req: any) {
-    const userId = req.user?.sub || req.user?.id;
-    return this.authService.refreshMobileSession(userId);
+  async refreshMobileSession(
+    @Request() req: any,
+    @Body("refreshToken") refreshToken?: string,
+  ) {
+    const headerPlatform = String(req?.headers?.["x-client-platform"] || "")
+      .trim()
+      .toLowerCase();
+    const hasRefreshToken =
+      typeof refreshToken === "string" && refreshToken.trim().length > 0;
+
+    if (!hasRefreshToken && headerPlatform !== "mobile") {
+      throw new ForbiddenException(
+        "Mobile session refresh is only available for mobile app clients.",
+      );
+    }
+
+    const authHeader = String(req?.headers?.["authorization"] || "");
+    const bearerToken = authHeader.toLowerCase().startsWith("bearer ")
+      ? authHeader.slice(7).trim()
+      : undefined;
+
+    return this.authService.refreshMobileSession({
+      refreshToken: hasRefreshToken ? refreshToken.trim() : undefined,
+      bearerToken,
+    });
   }
 
   @Post("logout")

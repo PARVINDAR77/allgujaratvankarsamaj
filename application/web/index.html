@@ -49,7 +49,7 @@
   <script>
     (function() {
       var BUILD_KEY = 'agvs_web_build';
-      var CURRENT_BUILD = '20261217_in_app_safety_feedback_v93';
+      var CURRENT_BUILD = '20261219_chat_seen_ttl_mobile_auth_v94';
       // Always unregister any lingering service worker
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.getRegistrations().then(function(regs) {
@@ -76,8 +76,8 @@
             }
           });
         }
-        if (last && !sessionStorage.getItem('build_auto_reloaded_20261217_in_app_safety_feedback_v93')) {
-          sessionStorage.setItem('build_auto_reloaded_20261217_in_app_safety_feedback_v93', '1');
+        if (last && !sessionStorage.getItem('build_auto_reloaded_20261219_chat_seen_ttl_mobile_auth_v94')) {
+          sessionStorage.setItem('build_auto_reloaded_20261219_chat_seen_ttl_mobile_auth_v94', '1');
           window.location.reload(true);
         }
       }
@@ -236,6 +236,6 @@
     });
     splashObserver.observe(document.body, { childList: true, subtree: true });
   </script>
-  <script src="flutter_bootstrap.js?v=20261217_in_app_safety_feedback_v93" async></script>
+  <script src="flutter_bootstrap.js?v=20261219_chat_seen_ttl_mobile_auth_v94" async></script>
 </body>
 </html>

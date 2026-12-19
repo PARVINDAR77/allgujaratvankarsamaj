@@ -320,11 +320,14 @@ CREATE TABLE IF NOT EXISTS \`chat_messages\` (
   \`receiver_id\` varchar(191) NOT NULL,
   \`content\` text NOT NULL,
   \`is_read\` tinyint(1) NOT NULL DEFAULT 0,
+  \`read_at\` datetime(3) DEFAULT NULL,
   \`created_at\` datetime(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   PRIMARY KEY (\`id\`),
   KEY \`chat_messages_conv_idx\` (\`conversation_id\`),
   KEY \`chat_messages_sender_idx\` (\`sender_id\`),
-  KEY \`chat_messages_receiver_idx\` (\`receiver_id\`)
+  KEY \`chat_messages_receiver_idx\` (\`receiver_id\`),
+  KEY \`idx_chat_messages_is_read_read_at\` (\`is_read\`, \`read_at\`),
+  KEY \`idx_chat_messages_created_at\` (\`created_at\`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS \`education_content\` (
@@ -394,7 +397,13 @@ ALTER TABLE \`matrimonial_profiles\` ADD COLUMN IF NOT EXISTS \`contact_email\` 
 ALTER TABLE \`matrimonial_profiles\` ADD COLUMN IF NOT EXISTS \`mother_tongue\` varchar(191) DEFAULT 'Gujarati (ગુજરાતી)';
 ALTER TABLE \`matrimonial_profiles\` ADD COLUMN IF NOT EXISTS \`photos\` TEXT DEFAULT NULL;
 ALTER TABLE \`verification_requests\` ADD COLUMN IF NOT EXISTS \`document_back_url\` varchar(191) DEFAULT NULL;
+ALTER TABLE \`chat_messages\` ADD COLUMN IF NOT EXISTS \`read_at\` datetime(3) DEFAULT NULL;
 " || true
+
+# Safe idempotent column & index additions for MySQL/MariaDB compatibility
+mysql -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" -e "ALTER TABLE \`chat_messages\` ADD COLUMN \`read_at\` datetime(3) DEFAULT NULL;" 2>/dev/null || true
+mysql -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" -e "CREATE INDEX \`idx_chat_messages_is_read_read_at\` ON \`chat_messages\` (\`is_read\`, \`read_at\`);" 2>/dev/null || true
+mysql -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" -e "CREATE INDEX \`idx_chat_messages_created_at\` ON \`chat_messages\` (\`created_at\`);" 2>/dev/null || true
 
 # Safe column addition for education_content (MySQL syntax compatible)
 mysql -h "$DB_HOST" -u "$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" -e "ALTER TABLE \`education_content\` ADD COLUMN \`box5_title\` varchar(191) DEFAULT 'શૈક્ષણિક પોસ્ટર અને માહિતી';" 2>/dev/null || true

@@ -9,14 +9,17 @@ import '../../features/auth/providers/auth_provider.dart';
 class AuthInterceptor extends Interceptor {
   final SecureStorageService storage;
   final Ref ref;
+  final Dio dio;
 
-  AuthInterceptor(this.storage, this.ref);
+  AuthInterceptor(this.storage, this.ref, this.dio);
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
-    final token = await storage.getToken();
-    if (token != null && token.isNotEmpty) {
-      options.headers['Authorization'] = 'Bearer $token';
+    if (options.headers['Authorization'] == null) {
+      final token = await storage.getToken();
+      if (token != null && token.isNotEmpty) {
+        options.headers['Authorization'] = 'Bearer $token';
+      }
     }
     // Set default headers
     options.headers['Accept'] = 'application/json';
@@ -47,14 +50,39 @@ class AuthInterceptor extends Interceptor {
   }
 
   @override
-  void onError(DioException err, ErrorInterceptorHandler handler) {
+  void onError(DioException err, ErrorInterceptorHandler handler) async {
     final status = err.response?.statusCode;
     final path = err.requestOptions.path;
-    final isAuthEndpoint = path.contains('/auth/login') || path.contains('/auth/register');
+    final skipRetry = err.requestOptions.extra['skipAuthRetry'] == true;
+    final isAuthEndpoint = path.contains('/auth/login') ||
+        path.contains('/auth/register') ||
+        path.contains('/auth/refresh-mobile');
 
     if (status == 401 && !isAuthEndpoint) {
-      // Token is invalid or expired on protected resource
-      ref.read(authNotifierProvider.notifier).logout();
+      if (!kIsWeb && !skipRetry) {
+        // Mobile one-time login: silently recover session via refresh token instead of logging out
+        try {
+          final recovered = await ref
+              .read(authNotifierProvider.notifier)
+              .tryRecoverMobileSession();
+          if (recovered) {
+            final freshToken = await storage.getToken();
+            if (freshToken != null && freshToken.isNotEmpty) {
+              final retryOpts = err.requestOptions;
+              retryOpts.headers['Authorization'] = 'Bearer $freshToken';
+              retryOpts.extra['skipAuthRetry'] = true;
+              final retryRes = await dio.fetch(retryOpts);
+              return handler.resolve(retryRes);
+            }
+          }
+        } catch (_) {}
+        return handler.next(err);
+      }
+
+      if (kIsWeb) {
+        // Website keeps exact existing 401 logout behavior
+        ref.read(authNotifierProvider.notifier).logout();
+      }
     }
     super.onError(err, handler);
   }
@@ -62,7 +90,7 @@ class AuthInterceptor extends Interceptor {
 
 final dioProvider = Provider<Dio>((ref) {
   final storage = ref.watch(secureStorageServiceProvider);
-  
+
   final dio = Dio(
     BaseOptions(
       baseUrl: AppConfig.baseUrl,
@@ -71,8 +99,8 @@ final dioProvider = Provider<Dio>((ref) {
     ),
   );
 
-  dio.interceptors.add(AuthInterceptor(storage, ref));
-  
+  dio.interceptors.add(AuthInterceptor(storage, ref, dio));
+
   // For debugging in development (debug mode only)
   if (kDebugMode && AppConfig.environment == 'development') {
     dio.interceptors.add(LogInterceptor(

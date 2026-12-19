@@ -15,6 +15,7 @@ const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
 const jwt_1 = require("@nestjs/jwt");
 const bcrypt = require("bcrypt");
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const client_1 = require("@prisma/client");
@@ -238,6 +239,65 @@ let AuthService = AuthService_1 = class AuthService {
             profileStatus: "NOT_CREATED",
         };
     }
+    buildPasswordFingerprint(passwordHash) {
+        return crypto
+            .createHash("sha256")
+            .update(passwordHash || "")
+            .digest("hex")
+            .slice(0, 16);
+    }
+    signMobileRefreshToken(user) {
+        const refreshExpiresIn = this.configService.get("JWT_MOBILE_REFRESH_EXPIRES_IN", "3650d");
+        return this.jwtService.sign({
+            sub: user.id,
+            type: "mobile_refresh",
+            pf: this.buildPasswordFingerprint(user.passwordHash),
+        }, { expiresIn: refreshExpiresIn });
+    }
+    async buildUserSessionData(user) {
+        const profile = await this.prisma.matrimonialProfile.findUnique({
+            where: { userId: user.id },
+        });
+        const isStub = profile &&
+            profile.firstName === "User" &&
+            profile.lastName === "Member" &&
+            !profile.religion &&
+            !profile.education &&
+            !profile.caste;
+        const hasProfile = profile !== null && !isStub;
+        const isVerified = hasProfile &&
+            profile?.isVerified === true &&
+            profile?.status === client_1.ProfileStatus.APPROVED;
+        let parsedPermissions = [];
+        try {
+            if (user.permissions) {
+                parsedPermissions =
+                    typeof user.permissions === "string"
+                        ? JSON.parse(user.permissions)
+                        : user.permissions;
+            }
+        }
+        catch (_) { }
+        const payload = {
+            sub: user.id,
+            email: user.email,
+            role: user.role,
+            permissions: parsedPermissions,
+            isVerified,
+            hasProfile,
+        };
+        const { passwordHash: _, ...safeUser } = user;
+        return {
+            payload,
+            safeUser: {
+                ...safeUser,
+                permissions: parsedPermissions,
+                isVerified,
+                hasProfile,
+                profileStatus: profile?.status ?? (hasProfile ? "PENDING" : "NOT_CREATED"),
+            },
+        };
+    }
     async login(dto, clientIp) {
         const targetKey = (dto.phone || dto.email || "").trim().toLowerCase();
         const trackableIp = this.isTrackableClientIp(clientIp);
@@ -349,111 +409,78 @@ let AuthService = AuthService_1 = class AuthService {
         if (user.phone)
             keysToReset.push(`acct:${user.phone.trim().toLowerCase()}`);
         this.clearLockoutKeys(keysToReset);
-        const profile = await this.prisma.matrimonialProfile.findUnique({
-            where: { userId: user.id },
-        });
-        const isStub = profile &&
-            profile.firstName === "User" &&
-            profile.lastName === "Member" &&
-            !profile.religion &&
-            !profile.education &&
-            !profile.caste;
-        const hasProfile = profile !== null && !isStub;
-        const isVerified = hasProfile &&
-            profile?.isVerified === true &&
-            profile?.status === client_1.ProfileStatus.APPROVED;
-        let parsedPermissions = [];
-        try {
-            if (user.permissions) {
-                parsedPermissions = typeof user.permissions === "string"
-                    ? JSON.parse(user.permissions)
-                    : user.permissions;
-            }
-        }
-        catch (_) { }
-        const payload = {
-            sub: user.id,
-            email: user.email,
-            role: user.role,
-            permissions: parsedPermissions,
-            isVerified,
-            hasProfile,
-        };
-        const isMobileUserSession = dto.clientPlatform === "mobile" && user.role === client_1.Role.USER;
-        const expiresIn = isMobileUserSession
+        const { payload, safeUser } = await this.buildUserSessionData(user);
+        const isMobileSession = dto.clientPlatform === "mobile";
+        const expiresIn = isMobileSession
             ? this.configService.get("JWT_MOBILE_EXPIRES_IN", "365d")
             : this.configService.get("JWT_EXPIRES_IN", "1d");
-        const accessToken = isMobileUserSession
+        const accessToken = isMobileSession
             ? this.jwtService.sign(payload, { expiresIn })
             : this.jwtService.sign(payload);
-        const { passwordHash: _, ...safeUser } = user;
+        const refreshToken = isMobileSession
+            ? this.signMobileRefreshToken(user)
+            : undefined;
         return {
             accessToken,
-            user: {
-                ...safeUser,
-                permissions: parsedPermissions,
-                isVerified,
-                hasProfile,
-                profileStatus: profile?.status ?? (hasProfile ? "PENDING" : "NOT_CREATED"),
-            },
+            ...(refreshToken ? { refreshToken } : {}),
+            user: safeUser,
             tokenType: "Bearer",
             expiresIn,
         };
     }
-    async refreshMobileSession(userId) {
-        const user = await this.usersService.findById(userId);
+    async refreshMobileSession(input) {
+        const params = typeof input === "string" ? { userId: input } : (input || {});
+        let resolvedUserId = params.userId;
+        let verifiedRefreshPf = null;
+        if (params.refreshToken && params.refreshToken.trim().length > 0) {
+            let decoded;
+            try {
+                decoded = this.jwtService.verify(params.refreshToken.trim());
+            }
+            catch {
+                throw new common_1.UnauthorizedException("Invalid or expired mobile refresh token");
+            }
+            if (!decoded || decoded.type !== "mobile_refresh" || !decoded.sub) {
+                throw new common_1.UnauthorizedException("Invalid mobile refresh token type");
+            }
+            resolvedUserId = String(decoded.sub);
+            verifiedRefreshPf = typeof decoded.pf === "string" ? decoded.pf : "";
+        }
+        else if (!resolvedUserId && params.bearerToken && params.bearerToken.trim().length > 0) {
+            let decoded;
+            try {
+                decoded = this.jwtService.verify(params.bearerToken.trim());
+            }
+            catch {
+                throw new common_1.UnauthorizedException("Invalid or expired mobile access token");
+            }
+            if (!decoded || decoded.type === "mobile_refresh" || !decoded.sub) {
+                throw new common_1.UnauthorizedException("Invalid mobile access token");
+            }
+            resolvedUserId = String(decoded.sub);
+        }
+        if (!resolvedUserId) {
+            throw new common_1.UnauthorizedException("Missing mobile session credentials");
+        }
+        const user = await this.usersService.findById(resolvedUserId);
         if (!user) {
             throw new common_1.UnauthorizedException("User not found");
         }
         if (user.status !== client_1.Status.ACTIVE) {
             throw new common_1.UnauthorizedException("Your account is not active.");
         }
-        if (user.role !== client_1.Role.USER) {
-            throw new common_1.ForbiddenException("Long-lived mobile sessions are only available for member accounts.");
+        if (verifiedRefreshPf !== null &&
+            verifiedRefreshPf !== this.buildPasswordFingerprint(user.passwordHash)) {
+            throw new common_1.UnauthorizedException("Mobile session revoked because password was changed. Please sign in again.");
         }
-        const profile = await this.prisma.matrimonialProfile.findUnique({
-            where: { userId: user.id },
-        });
-        const isStub = profile &&
-            profile.firstName === "User" &&
-            profile.lastName === "Member" &&
-            !profile.religion &&
-            !profile.education &&
-            !profile.caste;
-        const hasProfile = profile !== null && !isStub;
-        const isVerified = hasProfile &&
-            profile?.isVerified === true &&
-            profile?.status === client_1.ProfileStatus.APPROVED;
-        let parsedPermissions = [];
-        try {
-            if (user.permissions) {
-                parsedPermissions =
-                    typeof user.permissions === "string"
-                        ? JSON.parse(user.permissions)
-                        : user.permissions;
-            }
-        }
-        catch (_) { }
-        const payload = {
-            sub: user.id,
-            email: user.email,
-            role: user.role,
-            permissions: parsedPermissions,
-            isVerified,
-            hasProfile,
-        };
+        const { payload, safeUser } = await this.buildUserSessionData(user);
         const expiresIn = this.configService.get("JWT_MOBILE_EXPIRES_IN", "365d");
         const accessToken = this.jwtService.sign(payload, { expiresIn });
-        const { passwordHash: _, ...safeUser } = user;
+        const refreshToken = this.signMobileRefreshToken(user);
         return {
             accessToken,
-            user: {
-                ...safeUser,
-                permissions: parsedPermissions,
-                isVerified,
-                hasProfile,
-                profileStatus: profile?.status ?? (hasProfile ? "PENDING" : "NOT_CREATED"),
-            },
+            refreshToken,
+            user: safeUser,
             tokenType: "Bearer",
             expiresIn,
         };

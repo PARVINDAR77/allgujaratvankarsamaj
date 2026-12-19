@@ -771,7 +771,7 @@ class _ChatRoomScreenState extends ConsumerState<ChatRoomScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'ઓટો-ડિલીટ ચેટ: આ ચેટના તમામ સંદેશા 1 કલાક પછી આપમેળે ગાયબ (ડિલીટ) થઈ જશે. (Messages disappear automatically after 1 hour)',
+                      'ઓટો-ડિલીટ ચેટ: સામેવાળાએ મેસેજ જોયા (Seen) પછી 1 કલાકમાં અને તમામ મેસેજ મહત્તમ 60 દિવસમાં આપમેળે ડિલીટ થઈ જશે. (Deletes 1 hr after seen • Max 60 days)',
                       style: TextStyle(fontSize: 11.5, color: Colors.amber.shade900, fontWeight: FontWeight.w600, height: 1.3),
                     ),
                   ),

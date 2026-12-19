@@ -87,6 +87,7 @@ class ChatRoomState {
   final List<ChatMessageModel> messages;
   final int serverClockOffsetMs;
   final int disappearingMessagesSeconds;
+  final int maxRetentionDays;
   final String? error;
 
   ChatRoomState({
@@ -98,7 +99,8 @@ class ChatRoomState {
     this.isConnectionActive = true,
     this.messages = const [],
     this.serverClockOffsetMs = 0,
-    this.disappearingMessagesSeconds = chatMessageTtlSeconds,
+    this.disappearingMessagesSeconds = chatMessageSeenTtlSeconds,
+    this.maxRetentionDays = chatMessageMaxRetentionDays,
     this.error,
   });
 
@@ -113,6 +115,7 @@ class ChatRoomState {
     List<ChatMessageModel>? messages,
     int? serverClockOffsetMs,
     int? disappearingMessagesSeconds,
+    int? maxRetentionDays,
     String? error,
   }) {
     return ChatRoomState(
@@ -125,6 +128,7 @@ class ChatRoomState {
       messages: messages ?? this.messages,
       serverClockOffsetMs: serverClockOffsetMs ?? this.serverClockOffsetMs,
       disappearingMessagesSeconds: disappearingMessagesSeconds ?? this.disappearingMessagesSeconds,
+      maxRetentionDays: maxRetentionDays ?? this.maxRetentionDays,
       error: error,
     );
   }
@@ -199,6 +203,8 @@ class ChatRoomNotifier extends StateNotifier<ChatRoomState> {
         serverClockOffsetMs: offsetMs,
         disappearingMessagesSeconds:
             res['disappearingMessagesSeconds'] as int? ?? state.disappearingMessagesSeconds,
+        maxRetentionDays:
+            res['maxRetentionDays'] as int? ?? state.maxRetentionDays,
         messages: rawMessages,
       );
     } catch (e) {

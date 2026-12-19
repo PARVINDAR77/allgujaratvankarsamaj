@@ -10,12 +10,22 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 var ChatService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.ChatService = exports.CHAT_MESSAGE_TTL_MS = exports.CHAT_MESSAGE_TTL_SECONDS = void 0;
+exports.ChatService = exports.CHAT_MESSAGE_TTL_MS = exports.CHAT_MESSAGE_TTL_SECONDS = exports.CHAT_MAX_RETENTION_MS = exports.CHAT_MAX_RETENTION_SECONDS = exports.CHAT_MAX_RETENTION_DAYS = exports.CHAT_SEEN_TTL_MS = exports.CHAT_SEEN_TTL_SECONDS = void 0;
 const common_1 = require("@nestjs/common");
+const fs = require("fs/promises");
+const path = require("path");
 const prisma_service_1 = require("../prisma/prisma.service");
-exports.CHAT_MESSAGE_TTL_SECONDS = 3600;
-exports.CHAT_MESSAGE_TTL_MS = exports.CHAT_MESSAGE_TTL_SECONDS * 1000;
+exports.CHAT_SEEN_TTL_SECONDS = 3600;
+exports.CHAT_SEEN_TTL_MS = exports.CHAT_SEEN_TTL_SECONDS * 1000;
+exports.CHAT_MAX_RETENTION_DAYS = 60;
+exports.CHAT_MAX_RETENTION_SECONDS = exports.CHAT_MAX_RETENTION_DAYS * 24 * 60 * 60;
+exports.CHAT_MAX_RETENTION_MS = exports.CHAT_MAX_RETENTION_SECONDS * 1000;
+exports.CHAT_MESSAGE_TTL_SECONDS = exports.CHAT_SEEN_TTL_SECONDS;
+exports.CHAT_MESSAGE_TTL_MS = exports.CHAT_SEEN_TTL_MS;
 const EXPIRED_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+const CHAT_MEDIA_PREFIXES = ["[IMAGE]", "[VIDEO]", "[PDF]"];
+const PROTECTED_KYC_PREFIX_REGEX = /^(?:idproof|id_proof|doc_|verification_|kyc_|proof_)/i;
+const SAFE_UPLOAD_FILENAME_REGEX = /^[a-zA-Z0-9._-]+$/;
 let ChatService = ChatService_1 = class ChatService {
     constructor(prisma) {
         this.prisma = prisma;
@@ -26,7 +36,9 @@ let ChatService = ChatService_1 = class ChatService {
         if (process.env.NODE_ENV === "test") {
             return;
         }
-        this.purgeExpiredMessages().catch((err) => {
+        this.ensureReadAtColumn()
+            .then(() => this.purgeExpiredMessages())
+            .catch((err) => {
             this.logger.warn(`Initial expired chat purge failed: ${err?.message || err}`);
         });
         this.cleanupTimer = setInterval(() => {
@@ -44,45 +56,240 @@ let ChatService = ChatService_1 = class ChatService {
             this.cleanupTimer = null;
         }
     }
-    getExpirationCutoff(now = new Date()) {
-        return new Date(now.getTime() - exports.CHAT_MESSAGE_TTL_MS);
+    async ensureReadAtColumn() {
+        if (typeof this.prisma?.$queryRawUnsafe !== "function" ||
+            typeof this.prisma?.$executeRawUnsafe !== "function") {
+            return;
+        }
+        try {
+            const rows = await this.prisma.$queryRawUnsafe(`SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'chat_messages' AND COLUMN_NAME = 'read_at'`);
+            if (!Array.isArray(rows) || rows.length === 0) {
+                await this.prisma.$executeRawUnsafe(`ALTER TABLE \`chat_messages\` ADD COLUMN \`read_at\` datetime(3) DEFAULT NULL`);
+                this.logger.log("Added missing chat_messages.read_at column safely.");
+            }
+        }
+        catch (err) {
+            this.logger.warn(`chat_messages.read_at schema check skipped: ${err?.message || err}`);
+        }
     }
-    serializeMessage(msg, fallbackNow = new Date()) {
-        const rawCreatedAt = msg?.createdAt ?? fallbackNow;
-        const createdAtDate = rawCreatedAt instanceof Date ? rawCreatedAt : new Date(rawCreatedAt);
-        const safeCreatedAt = Number.isNaN(createdAtDate.getTime())
-            ? fallbackNow
-            : createdAtDate;
-        const expiresAtDate = new Date(safeCreatedAt.getTime() + exports.CHAT_MESSAGE_TTL_MS);
+    getSeenExpirationCutoff(now = new Date()) {
+        return new Date(now.getTime() - exports.CHAT_SEEN_TTL_MS);
+    }
+    getMaxRetentionCutoff(now = new Date()) {
+        return new Date(now.getTime() - exports.CHAT_MAX_RETENTION_MS);
+    }
+    buildExpiredMessagesWhere(now, conversationIds) {
+        const seenCutoff = this.getSeenExpirationCutoff(now);
+        const maxCutoff = this.getMaxRetentionCutoff(now);
+        const hasFilter = Array.isArray(conversationIds) && conversationIds.length > 0;
         return {
-            ...msg,
-            createdAt: safeCreatedAt.toISOString(),
-            expiresAt: expiresAtDate.toISOString(),
-            ttlSeconds: exports.CHAT_MESSAGE_TTL_SECONDS,
+            ...(hasFilter ? { conversationId: { in: conversationIds } } : {}),
+            OR: [
+                { createdAt: { lt: maxCutoff } },
+                { isRead: true, readAt: { lt: seenCutoff } },
+                { isRead: true, readAt: null, createdAt: { lt: seenCutoff } },
+            ],
         };
     }
-    async purgeExpiredMessages(conversationIds) {
-        const cutoff = this.getExpirationCutoff();
-        const hasFilter = Array.isArray(conversationIds) && conversationIds.length > 0;
-        const deleted = await this.prisma.chatMessage.deleteMany({
-            where: {
-                ...(hasFilter ? { conversationId: { in: conversationIds } } : {}),
-                createdAt: { lt: cutoff },
+    buildActiveMessagesWhere(now, conversationId) {
+        const seenCutoff = this.getSeenExpirationCutoff(now);
+        const maxCutoff = this.getMaxRetentionCutoff(now);
+        return {
+            conversationId,
+            createdAt: { gte: maxCutoff },
+            OR: [
+                { isRead: false },
+                { isRead: true, readAt: { gte: seenCutoff } },
+                { isRead: true, readAt: null, createdAt: { gte: seenCutoff } },
+            ],
+        };
+    }
+    parseValidDate(raw) {
+        if (raw == null)
+            return null;
+        const d = raw instanceof Date ? raw : new Date(raw);
+        return Number.isNaN(d.getTime()) ? null : d;
+    }
+    serializeMessage(msg, fallbackNow = new Date()) {
+        const safeCreatedAt = this.parseValidDate(msg?.createdAt) ?? fallbackNow;
+        const isRead = msg?.isRead === true || msg?.isRead === 1;
+        const safeReadAt = isRead ? this.parseValidDate(msg?.readAt) : null;
+        const maxExpiresAt = new Date(safeCreatedAt.getTime() + exports.CHAT_MAX_RETENTION_MS);
+        let expiresAtDate;
+        if (isRead && safeReadAt) {
+            const seenExpiresAt = new Date(safeReadAt.getTime() + exports.CHAT_SEEN_TTL_MS);
+            expiresAtDate =
+                seenExpiresAt.getTime() < maxExpiresAt.getTime()
+                    ? seenExpiresAt
+                    : maxExpiresAt;
+        }
+        else if (isRead) {
+            expiresAtDate = new Date(safeCreatedAt.getTime() + exports.CHAT_SEEN_TTL_MS);
+        }
+        else {
+            expiresAtDate = maxExpiresAt;
+        }
+        return {
+            ...msg,
+            isRead,
+            readAt: safeReadAt ? safeReadAt.toISOString() : null,
+            createdAt: safeCreatedAt.toISOString(),
+            expiresAt: expiresAtDate.toISOString(),
+            ttlSeconds: exports.CHAT_SEEN_TTL_SECONDS,
+            maxRetentionDays: exports.CHAT_MAX_RETENTION_DAYS,
+            maxRetentionSeconds: exports.CHAT_MAX_RETENTION_SECONDS,
+        };
+    }
+    extractChatMediaFilenames(contents) {
+        const filenames = new Set();
+        for (const raw of contents) {
+            if (typeof raw !== "string")
+                continue;
+            const trimmed = raw.trim();
+            const matchedPrefix = CHAT_MEDIA_PREFIXES.find((p) => trimmed.startsWith(p));
+            if (!matchedPrefix)
+                continue;
+            const body = trimmed.slice(matchedPrefix.length);
+            const sepIdx = body.indexOf("|");
+            const rawUrl = (sepIdx >= 0 ? body.slice(0, sepIdx) : body).trim();
+            if (!rawUrl)
+                continue;
+            let urlPath = rawUrl;
+            if (/^https?:\/\//i.test(rawUrl)) {
+                try {
+                    urlPath = new URL(rawUrl).pathname;
+                }
+                catch {
+                    continue;
+                }
+            }
+            const uploadMatch = urlPath.match(/^\/(?:api\/v1\/)?uploads\/([^/?#]+)$/i);
+            if (!uploadMatch)
+                continue;
+            const filename = path.basename(uploadMatch[1]);
+            if (!filename ||
+                filename.includes("..") ||
+                !SAFE_UPLOAD_FILENAME_REGEX.test(filename) ||
+                PROTECTED_KYC_PREFIX_REGEX.test(filename)) {
+                continue;
+            }
+            filenames.add(filename);
+        }
+        return Array.from(filenames);
+    }
+    async cleanupUnreferencedMediaFiles(filenames) {
+        if (!filenames.length)
+            return 0;
+        const uploadDirs = Array.from(new Set([
+            process.env.CHAT_UPLOADS_DIR,
+            path.join(process.cwd(), "uploads"),
+        ].filter((d) => Boolean(d && d.trim()))));
+        let removedCount = 0;
+        for (const filename of filenames) {
+            if (!filename ||
+                filename.includes("..") ||
+                !SAFE_UPLOAD_FILENAME_REGEX.test(filename) ||
+                PROTECTED_KYC_PREFIX_REGEX.test(filename)) {
+                continue;
+            }
+            try {
+                if (typeof this.prisma.chatMessage?.findFirst === "function") {
+                    const stillInChat = await this.prisma.chatMessage.findFirst({
+                        where: { content: { contains: filename } },
+                        select: { id: true },
+                    });
+                    if (stillInChat) {
+                        continue;
+                    }
+                }
+                if (typeof this.prisma.matrimonialProfile?.findFirst === "function") {
+                    const stillInProfile = await this.prisma.matrimonialProfile.findFirst({
+                        where: {
+                            OR: [
+                                { photoUrl: { contains: filename } },
+                                { photos: { contains: filename } },
+                            ],
+                        },
+                        select: { id: true },
+                    });
+                    if (stillInProfile) {
+                        continue;
+                    }
+                }
+                for (const dir of uploadDirs) {
+                    const fullPath = path.join(dir, filename);
+                    try {
+                        await fs.unlink(fullPath);
+                        removedCount += 1;
+                        break;
+                    }
+                    catch (err) {
+                        if (err?.code !== "ENOENT") {
+                            this.logger.warn(`Could not delete expired chat media ${filename}: ${err?.message || err}`);
+                        }
+                    }
+                }
+            }
+            catch (err) {
+                this.logger.warn(`Chat media cleanup check skipped for ${filename}: ${err?.message || err}`);
+            }
+        }
+        return removedCount;
+    }
+    async syncConversationPreviews(conversationIds, now) {
+        const synced = new Map();
+        const uniqueIds = Array.from(new Set(conversationIds.filter(Boolean)));
+        for (const convId of uniqueIds) {
+            const latestActive = await this.prisma.chatMessage.findFirst({
+                where: this.buildActiveMessagesWhere(now, convId),
+                orderBy: { createdAt: "desc" },
+            });
+            const lastMessage = latestActive?.content ?? null;
+            const lastMessageAt = latestActive?.createdAt
+                ? this.parseValidDate(latestActive.createdAt)
+                : null;
+            synced.set(convId, { lastMessage, lastMessageAt });
+            if (typeof this.prisma.chatConversation?.update === "function") {
+                try {
+                    await this.prisma.chatConversation.update({
+                        where: { id: convId },
+                        data: { lastMessage, lastMessageAt },
+                    });
+                }
+                catch (err) {
+                    this.logger.warn(`Failed to sync conversation preview for ${convId}: ${err?.message || err}`);
+                }
+            }
+        }
+        return synced;
+    }
+    async purgeExpiredMessages(conversationIds, now = new Date()) {
+        const where = this.buildExpiredMessagesWhere(now, conversationIds);
+        const expiredMessages = await this.prisma.chatMessage.findMany({
+            where,
+            select: {
+                id: true,
+                conversationId: true,
+                content: true,
             },
         });
-        if (typeof this.prisma.chatConversation?.updateMany === "function") {
-            await this.prisma.chatConversation.updateMany({
-                where: {
-                    ...(hasFilter ? { id: { in: conversationIds } } : {}),
-                    lastMessageAt: { lt: cutoff },
-                },
-                data: {
-                    lastMessage: null,
-                    lastMessageAt: null,
-                },
-            });
+        if (!Array.isArray(expiredMessages) || expiredMessages.length === 0) {
+            return { deletedCount: 0, syncedPreviews: new Map() };
         }
-        return deleted?.count ?? 0;
+        const expiredIds = expiredMessages.map((m) => m.id).filter(Boolean);
+        const affectedConvIds = Array.from(new Set(expiredMessages.map((m) => m.conversationId).filter(Boolean)));
+        const mediaFilenames = this.extractChatMediaFilenames(expiredMessages.map((m) => m.content));
+        const deleted = await this.prisma.chatMessage.deleteMany({
+            where: { id: { in: expiredIds } },
+        });
+        const syncedPreviews = await this.syncConversationPreviews(affectedConvIds, now);
+        if (mediaFilenames.length > 0) {
+            await this.cleanupUnreferencedMediaFiles(mediaFilenames);
+        }
+        return {
+            deletedCount: deleted?.count ?? expiredIds.length,
+            syncedPreviews,
+        };
     }
     async getMyProfile(userId) {
         const profile = await this.prisma.matrimonialProfile.findUnique({
@@ -105,12 +312,12 @@ let ChatService = ChatService_1 = class ChatService {
             },
             orderBy: { updatedAt: "desc" },
         });
-        const convIds = conversations.map((c) => c.id);
-        if (convIds.length > 0) {
-            await this.purgeExpiredMessages(convIds);
-        }
         const now = new Date();
-        const cutoff = this.getExpirationCutoff(now);
+        const maxCutoff = this.getMaxRetentionCutoff(now);
+        const convIds = conversations.map((c) => c.id);
+        const purgeResult = convIds.length > 0
+            ? await this.purgeExpiredMessages(convIds, now)
+            : { deletedCount: 0, syncedPreviews: new Map() };
         const activeConnections = await this.prisma.matchInterest.findMany({
             where: {
                 status: "ACCEPTED",
@@ -158,27 +365,35 @@ let ChatService = ChatService_1 = class ChatService {
                     conversationId: conv.id,
                     receiverId: myProfileId,
                     isRead: false,
-                    createdAt: { gte: cutoff },
+                    createdAt: { gte: maxCutoff },
                 },
             });
             const activeInterestId = activeConnectionByPartner.get(partnerProfileId) ?? null;
-            const lastMsgDate = conv.lastMessageAt ? new Date(conv.lastMessageAt) : null;
-            const hasNonExpiredLastMsg = Boolean(conv.lastMessage &&
-                lastMsgDate &&
-                !Number.isNaN(lastMsgDate.getTime()) &&
-                lastMsgDate.getTime() >= cutoff.getTime());
+            const synced = purgeResult.syncedPreviews.get(conv.id);
+            const effectiveLastMessage = synced ? synced.lastMessage : conv.lastMessage;
+            const effectiveLastMessageAt = synced
+                ? synced.lastMessageAt
+                : this.parseValidDate(conv.lastMessageAt);
+            const hasValidLastMsg = Boolean(effectiveLastMessage &&
+                effectiveLastMessageAt &&
+                effectiveLastMessageAt.getTime() >= maxCutoff.getTime());
             return {
                 id: conv.id,
                 partnerProfileId,
                 partnerProfile,
-                lastMessage: hasNonExpiredLastMsg ? conv.lastMessage : null,
-                lastMessageAt: hasNonExpiredLastMsg && lastMsgDate ? lastMsgDate.toISOString() : null,
+                lastMessage: hasValidLastMsg ? effectiveLastMessage : null,
+                lastMessageAt: hasValidLastMsg && effectiveLastMessageAt
+                    ? effectiveLastMessageAt.toISOString()
+                    : null,
                 unreadCount,
                 isConnectionActive: Boolean(activeInterestId),
                 interestId: activeInterestId,
                 serverTime: now.toISOString(),
-                disappearingMessagesSeconds: exports.CHAT_MESSAGE_TTL_SECONDS,
-                createdAt: conv.createdAt instanceof Date ? conv.createdAt.toISOString() : conv.createdAt,
+                disappearingMessagesSeconds: exports.CHAT_SEEN_TTL_SECONDS,
+                maxRetentionDays: exports.CHAT_MAX_RETENTION_DAYS,
+                createdAt: conv.createdAt instanceof Date
+                    ? conv.createdAt.toISOString()
+                    : conv.createdAt,
             };
         }));
         return results;
@@ -196,23 +411,20 @@ let ChatService = ChatService_1 = class ChatService {
             conv.participant2Id !== myProfileId) {
             throw new common_1.ForbiddenException("You do not have access to this conversation");
         }
-        await this.purgeExpiredMessages([conversationId]);
         const now = new Date();
-        const cutoff = this.getExpirationCutoff(now);
+        const maxCutoff = this.getMaxRetentionCutoff(now);
+        await this.purgeExpiredMessages([conversationId], now);
         await this.prisma.chatMessage.updateMany({
             where: {
                 conversationId,
                 receiverId: myProfileId,
                 isRead: false,
-                createdAt: { gte: cutoff },
+                createdAt: { gte: maxCutoff },
             },
-            data: { isRead: true },
+            data: { isRead: true, readAt: now },
         });
         const messages = await this.prisma.chatMessage.findMany({
-            where: {
-                conversationId,
-                createdAt: { gte: cutoff },
-            },
+            where: this.buildActiveMessagesWhere(now, conversationId),
             orderBy: { createdAt: "asc" },
             take: 200,
         });
@@ -250,7 +462,9 @@ let ChatService = ChatService_1 = class ChatService {
             interestId: activeConnection ? activeConnection.id : null,
             isConnectionActive: Boolean(activeConnection),
             serverTime: now.toISOString(),
-            disappearingMessagesSeconds: exports.CHAT_MESSAGE_TTL_SECONDS,
+            disappearingMessagesSeconds: exports.CHAT_SEEN_TTL_SECONDS,
+            maxRetentionDays: exports.CHAT_MAX_RETENTION_DAYS,
+            maxRetentionSeconds: exports.CHAT_MAX_RETENTION_SECONDS,
             messages: messages.map((m) => this.serializeMessage(m, now)),
         };
     }
@@ -360,8 +574,8 @@ let ChatService = ChatService_1 = class ChatService {
         if (!activeConnection) {
             throw new common_1.ForbiddenException("આ સભ્ય સાથેનો સંબંધ રદ થયેલ છે, જેથી વાતચીત બંધ કરવામાં આવી છે (Connection has been refused/disconnected. Messaging has been stopped.)");
         }
-        await this.purgeExpiredMessages([conversationId]);
         const now = new Date();
+        await this.purgeExpiredMessages([conversationId], now);
         const trimmedContent = dto.content.trim();
         const message = await this.prisma.chatMessage.create({
             data: {
@@ -369,6 +583,8 @@ let ChatService = ChatService_1 = class ChatService {
                 senderId: myProfileId,
                 receiverId: targetReceiverId,
                 content: trimmedContent,
+                isRead: false,
+                readAt: null,
                 createdAt: now,
             },
         });
@@ -386,15 +602,17 @@ let ChatService = ChatService_1 = class ChatService {
     }
     async markAsRead(userId, conversationId) {
         const myProfile = await this.getMyProfile(userId);
-        const cutoff = this.getExpirationCutoff();
+        const now = new Date();
+        const maxCutoff = this.getMaxRetentionCutoff(now);
+        await this.purgeExpiredMessages([conversationId], now);
         return this.prisma.chatMessage.updateMany({
             where: {
                 conversationId,
                 receiverId: myProfile.id,
                 isRead: false,
-                createdAt: { gte: cutoff },
+                createdAt: { gte: maxCutoff },
             },
-            data: { isRead: true },
+            data: { isRead: true, readAt: now },
         });
     }
     async deleteConversation(userId, conversationId) {
@@ -409,12 +627,20 @@ let ChatService = ChatService_1 = class ChatService {
             conv.participant2Id !== myProfile.id) {
             throw new common_1.ForbiddenException("You do not have access to delete this conversation");
         }
+        const existingMessages = await this.prisma.chatMessage.findMany({
+            where: { conversationId },
+            select: { content: true },
+        });
+        const mediaFilenames = this.extractChatMediaFilenames((existingMessages || []).map((m) => m.content));
         await this.prisma.chatMessage.deleteMany({
             where: { conversationId },
         });
         await this.prisma.chatConversation.delete({
             where: { id: conversationId },
         });
+        if (mediaFilenames.length > 0) {
+            await this.cleanupUnreferencedMediaFiles(mediaFilenames);
+        }
         this.logger.log(`Deleted conversation ${conversationId} by user ${userId} (profile: ${myProfile.id})`);
         return {
             success: true,
@@ -433,6 +659,11 @@ let ChatService = ChatService_1 = class ChatService {
             conv.participant2Id !== myProfile.id) {
             throw new common_1.ForbiddenException("You do not have access to clear this conversation");
         }
+        const existingMessages = await this.prisma.chatMessage.findMany({
+            where: { conversationId },
+            select: { content: true },
+        });
+        const mediaFilenames = this.extractChatMediaFilenames((existingMessages || []).map((m) => m.content));
         await this.prisma.chatMessage.deleteMany({
             where: { conversationId },
         });
@@ -443,6 +674,9 @@ let ChatService = ChatService_1 = class ChatService {
                 lastMessageAt: null,
             },
         });
+        if (mediaFilenames.length > 0) {
+            await this.cleanupUnreferencedMediaFiles(mediaFilenames);
+        }
         this.logger.log(`Cleared all messages in conversation ${conversationId} by user ${userId}`);
         return {
             success: true,
@@ -464,15 +698,13 @@ let ChatService = ChatService_1 = class ChatService {
             throw new common_1.ForbiddenException("You do not have permission to delete this message");
         }
         const conversationId = message.conversationId;
+        const mediaFilenames = this.extractChatMediaFilenames([message.content]);
         await this.prisma.chatMessage.delete({
             where: { id: messageId },
         });
-        const cutoff = this.getExpirationCutoff();
+        const now = new Date();
         const lastRemaining = await this.prisma.chatMessage.findFirst({
-            where: {
-                conversationId,
-                createdAt: { gte: cutoff },
-            },
+            where: this.buildActiveMessagesWhere(now, conversationId),
             orderBy: { createdAt: "desc" },
         });
         await this.prisma.chatConversation.update({
@@ -482,6 +714,9 @@ let ChatService = ChatService_1 = class ChatService {
                 lastMessageAt: lastRemaining?.createdAt || null,
             },
         });
+        if (mediaFilenames.length > 0) {
+            await this.cleanupUnreferencedMediaFiles(mediaFilenames);
+        }
         this.logger.log(`Deleted message ${messageId} in conversation ${conversationId} by user ${userId}`);
         return {
             success: true,

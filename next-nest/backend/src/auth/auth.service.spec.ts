@@ -35,7 +35,12 @@ describe("AuthService Security & Regression Tests", () => {
     };
 
     jwtService = {
-      sign: jest.fn().mockReturnValue("mocked.jwt.token"),
+      sign: jest.fn().mockImplementation((payload: any) =>
+        payload?.type === "mobile_refresh"
+          ? "mocked.mobile.refresh.token"
+          : "mocked.jwt.token",
+      ),
+      verify: jest.fn(),
     };
 
     configService = {
@@ -614,7 +619,7 @@ describe("AuthService Security & Regression Tests", () => {
   });
 
   describe("Mobile-only one-time persistent session", () => {
-    it("MUST issue 365d token when regular USER logs in from mobile", async () => {
+    it("MUST issue 365d accessToken and 3650d refreshToken when regular USER logs in from mobile", async () => {
       const mobileUser = {
         id: "mobile-user-1",
         email: "mobile@vankarsamaj.org",
@@ -633,13 +638,19 @@ describe("AuthService Security & Regression Tests", () => {
       });
 
       expect(res.expiresIn).toBe("365d");
+      expect(res.accessToken).toBe("mocked.jwt.token");
+      expect(res.refreshToken).toBe("mocked.mobile.refresh.token");
       expect(jwtService.sign).toHaveBeenCalledWith(
         expect.objectContaining({ sub: mobileUser.id, role: Role.USER }),
         { expiresIn: "365d" },
       );
+      expect(jwtService.sign).toHaveBeenCalledWith(
+        expect.objectContaining({ sub: mobileUser.id, type: "mobile_refresh", pf: expect.any(String) }),
+        { expiresIn: "3650d" },
+      );
     });
 
-    it("MUST keep standard 1d token on web login", async () => {
+    it("MUST keep standard 1d token and NO refreshToken on web login", async () => {
       const webUser = {
         id: "web-user-1",
         email: "web@vankarsamaj.org",
@@ -658,12 +669,14 @@ describe("AuthService Security & Regression Tests", () => {
       });
 
       expect(res.expiresIn).toBe("1d");
+      expect(res.refreshToken).toBeUndefined();
+      expect(jwtService.sign).toHaveBeenCalledTimes(1);
       expect(jwtService.sign).toHaveBeenCalledWith(
         expect.objectContaining({ sub: webUser.id, role: Role.USER }),
       );
     });
 
-    it("MUST NEVER grant 365d token to ADMIN accounts even with clientPlatform='mobile'", async () => {
+    it("MUST also issue 365d accessToken and 3650d refreshToken for ADMIN accounts on mobile app", async () => {
       const adminUser = {
         id: "admin-1",
         email: "admin@vankarsamaj.org",
@@ -681,13 +694,15 @@ describe("AuthService Security & Regression Tests", () => {
         clientPlatform: "mobile",
       });
 
-      expect(res.expiresIn).toBe("1d");
+      expect(res.expiresIn).toBe("365d");
+      expect(res.refreshToken).toBe("mocked.mobile.refresh.token");
       expect(jwtService.sign).toHaveBeenCalledWith(
         expect.objectContaining({ sub: adminUser.id, role: Role.ADMIN }),
+        { expiresIn: "365d" },
       );
     });
 
-    it("MUST renew 365d mobile token via refreshMobileSession for active USER", async () => {
+    it("MUST renew 365d accessToken and rotate refreshToken via valid mobile_refresh token even without access token", async () => {
       const mobileUser = {
         id: "mobile-user-2",
         email: "mobile2@vankarsamaj.org",
@@ -696,6 +711,7 @@ describe("AuthService Security & Regression Tests", () => {
         role: Role.USER,
         status: Status.ACTIVE,
       };
+      (usersService.findByEmail as jest.Mock).mockResolvedValue(mobileUser);
       (usersService.findById as jest.Mock).mockResolvedValue(mobileUser);
       prismaService.matrimonialProfile.findUnique.mockResolvedValue({
         id: "prof-1",
@@ -706,30 +722,56 @@ describe("AuthService Security & Regression Tests", () => {
         status: ProfileStatus.APPROVED,
       });
 
-      const res = await authService.refreshMobileSession(mobileUser.id);
+      // Capture the exact password fingerprint produced on login
+      await authService.login({
+        email: mobileUser.email,
+        password: validPlainPassword,
+        clientPlatform: "mobile",
+      });
+      const refreshPayload = (jwtService.sign as jest.Mock).mock.calls.find(
+        ([p]) => p?.type === "mobile_refresh",
+      )[0];
+
+      (jwtService.verify as jest.Mock).mockReturnValueOnce(refreshPayload);
+
+      const res = await authService.refreshMobileSession({
+        refreshToken: "valid.refresh.token",
+      });
 
       expect(res.expiresIn).toBe("365d");
       expect(res.accessToken).toBe("mocked.jwt.token");
+      expect(res.refreshToken).toBe("mocked.mobile.refresh.token");
       expect(res.user.isVerified).toBe(true);
       expect(res.user.hasProfile).toBe(true);
-      expect(jwtService.sign).toHaveBeenCalledWith(
-        expect.objectContaining({ sub: mobileUser.id, isVerified: true, hasProfile: true }),
-        { expiresIn: "365d" },
-      );
     });
 
-    it("MUST reject refreshMobileSession for non-USER admin roles", async () => {
-      const adminUser = {
-        id: "admin-2",
-        email: "admin2@vankarsamaj.org",
+    it("MUST reject mobile_refresh token if user password was changed or account deactivated", async () => {
+      const mobileUser = {
+        id: "mobile-user-3",
+        email: "mobile3@vankarsamaj.org",
         passwordHash: storedHash,
         role: Role.SUPER_ADMIN,
         status: Status.ACTIVE,
       };
-      (usersService.findById as jest.Mock).mockResolvedValue(adminUser);
+      (usersService.findById as jest.Mock).mockResolvedValue(mobileUser);
+      (jwtService.verify as jest.Mock).mockReturnValueOnce({
+        sub: mobileUser.id,
+        type: "mobile_refresh",
+        pf: "stale_fingerprint",
+      });
 
-      await expect(authService.refreshMobileSession(adminUser.id)).rejects.toThrow();
-      expect(jwtService.sign).not.toHaveBeenCalled();
+      await expect(
+        authService.refreshMobileSession({ refreshToken: "revoked.refresh.token" }),
+      ).rejects.toThrow(UnauthorizedException);
+
+      // Inactive account rejection
+      (usersService.findById as jest.Mock).mockResolvedValueOnce({
+        ...mobileUser,
+        status: Status.INACTIVE,
+      });
+      await expect(
+        authService.refreshMobileSession(mobileUser.id),
+      ).rejects.toThrow(UnauthorizedException);
     });
   });
 });

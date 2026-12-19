@@ -23,13 +23,14 @@ export declare class ChatController {
             photos: string;
             id: string;
         };
-        lastMessage: string;
-        lastMessageAt: string;
+        lastMessage: any;
+        lastMessageAt: any;
         unreadCount: number;
         isConnectionActive: boolean;
         interestId: string;
         serverTime: string;
         disappearingMessagesSeconds: number;
+        maxRetentionDays: number;
         createdAt: string;
     }[]>;
     getOrCreateConversationWithPartner(req: any, partnerProfileId: string): Promise<{
@@ -54,6 +55,8 @@ export declare class ChatController {
         isConnectionActive: boolean;
         serverTime: string;
         disappearingMessagesSeconds: number;
+        maxRetentionDays: number;
+        maxRetentionSeconds: number;
         messages: any[];
     }>;
     getConversationMessages(req: any, conversationId: string): Promise<{
@@ -78,6 +81,8 @@ export declare class ChatController {
         isConnectionActive: boolean;
         serverTime: string;
         disappearingMessagesSeconds: number;
+        maxRetentionDays: number;
+        maxRetentionSeconds: number;
         messages: any[];
     }>;
     sendMessage(req: any, dto: SendMessageDto): Promise<any>;

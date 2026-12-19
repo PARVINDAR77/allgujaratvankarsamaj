@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const NEW_TAG = '20261217_in_app_safety_feedback_v93';
+const NEW_TAG = '20261219_chat_seen_ttl_mobile_auth_v94';
 
 const htmlFiles = [
   path.join(__dirname, '../application/build/web/index.html'),
@@ -48,8 +48,8 @@ const verFiles = [
 for (const f of verFiles) {
   fs.writeFileSync(f, JSON.stringify({
     app_name: 'application',
-    version: '1.0.21',
-    build_number: '22',
+    version: '1.0.22',
+    build_number: '23',
     package_name: 'application'
   }, null, 2), 'utf8');
   console.log(`[PASS] Updated ${f} to 1.0.22+23`);

@@ -684,11 +684,14 @@ model ChatMessage {
   receiverId     String           @map("receiver_id")
   content        String           @db.Text
   isRead         Boolean          @default(false) @map("is_read")
+  readAt         DateTime?        @map("read_at")
   createdAt      DateTime         @default(now()) @map("created_at")
 
   @@index([conversationId])
   @@index([senderId])
   @@index([receiverId])
+  @@index([isRead, readAt], map: "idx_chat_messages_is_read_read_at")
+  @@index([createdAt], map: "idx_chat_messages_created_at")
   @@map("chat_messages")
 }
 

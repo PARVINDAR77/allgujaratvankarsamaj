@@ -66,47 +66,17 @@ export declare class AuthController {
     }>;
     register(dto: RegisterDto): Promise<any>;
     login(req: any, dto: LoginDto, res: Response): Promise<{
-        message: string;
-        user: {
-            permissions: string[];
-            isVerified: boolean;
-            hasProfile: boolean;
-            profileStatus: string;
-            status: import(".prisma/client").$Enums.Status;
-            name: string | null;
-            gender: import(".prisma/client").$Enums.Gender | null;
-            id: string;
-            isPhoneVerified: boolean;
-            isEmailVerified: boolean;
-            createdAt: Date;
-            updatedAt: Date;
-            email: string | null;
-            phone: string | null;
-            role: import(".prisma/client").$Enums.Role;
-        };
-        accessToken: string;
         tokenType: string;
         expiresIn: string;
-    }>;
-    refreshMobileSession(req: any): Promise<{
+        refreshToken?: string;
+        message: string;
+        user: any;
         accessToken: string;
-        user: {
-            permissions: string[];
-            isVerified: boolean;
-            hasProfile: boolean;
-            profileStatus: string;
-            status: import(".prisma/client").$Enums.Status;
-            name: string | null;
-            gender: import(".prisma/client").$Enums.Gender | null;
-            id: string;
-            isPhoneVerified: boolean;
-            isEmailVerified: boolean;
-            createdAt: Date;
-            updatedAt: Date;
-            email: string | null;
-            phone: string | null;
-            role: import(".prisma/client").$Enums.Role;
-        };
+    }>;
+    refreshMobileSession(req: any, refreshToken?: string): Promise<{
+        accessToken: string;
+        refreshToken: string;
+        user: any;
         tokenType: string;
         expiresIn: string;
     }>;

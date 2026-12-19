@@ -53,7 +53,9 @@ class ChatRepository {
             ? parseServerTimestampToLocal(data['serverTime'])
             : null,
         'disappearingMessagesSeconds':
-            (data['disappearingMessagesSeconds'] as num?)?.toInt() ?? chatMessageTtlSeconds,
+            (data['disappearingMessagesSeconds'] as num?)?.toInt() ?? chatMessageSeenTtlSeconds,
+        'maxRetentionDays':
+            (data['maxRetentionDays'] as num?)?.toInt() ?? chatMessageMaxRetentionDays,
         'messages': messages,
       };
     }
@@ -88,7 +90,9 @@ class ChatRepository {
               ? parseServerTimestampToLocal(data['serverTime'])
               : null,
           'disappearingMessagesSeconds':
-              (data['disappearingMessagesSeconds'] as num?)?.toInt() ?? chatMessageTtlSeconds,
+              (data['disappearingMessagesSeconds'] as num?)?.toInt() ?? chatMessageSeenTtlSeconds,
+          'maxRetentionDays':
+              (data['maxRetentionDays'] as num?)?.toInt() ?? chatMessageMaxRetentionDays,
           'messages': messages,
         };
       }

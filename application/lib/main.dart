@@ -29,11 +29,41 @@ Future<void> main() async {
   );
 }
 
-class VankarMatrimonyApp extends ConsumerWidget {
+class VankarMatrimonyApp extends ConsumerStatefulWidget {
   const VankarMatrimonyApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<VankarMatrimonyApp> createState() => _VankarMatrimonyAppState();
+}
+
+class _VankarMatrimonyAppState extends ConsumerState<VankarMatrimonyApp>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    if (!kIsWeb) {
+      WidgetsBinding.instance.addObserver(this);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (!kIsWeb) {
+      WidgetsBinding.instance.removeObserver(this);
+    }
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!kIsWeb && state == AppLifecycleState.resumed) {
+      // Silently renew rolling mobile session token on resume (strictly mobile-only)
+      ref.read(authNotifierProvider.notifier).onMobileAppResumed();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(appRouterProvider);
 
     return MaterialApp.router(

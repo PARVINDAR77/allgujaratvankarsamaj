@@ -86,13 +86,27 @@ let AuthController = class AuthController {
             message: "Login successful",
             user: authResult.user,
             accessToken: authResult.accessToken,
+            ...(authResult.refreshToken ? { refreshToken: authResult.refreshToken } : {}),
             tokenType: "Bearer",
             expiresIn: authResult.expiresIn,
         };
     }
-    async refreshMobileSession(req) {
-        const userId = req.user?.sub || req.user?.id;
-        return this.authService.refreshMobileSession(userId);
+    async refreshMobileSession(req, refreshToken) {
+        const headerPlatform = String(req?.headers?.["x-client-platform"] || "")
+            .trim()
+            .toLowerCase();
+        const hasRefreshToken = typeof refreshToken === "string" && refreshToken.trim().length > 0;
+        if (!hasRefreshToken && headerPlatform !== "mobile") {
+            throw new common_1.ForbiddenException("Mobile session refresh is only available for mobile app clients.");
+        }
+        const authHeader = String(req?.headers?.["authorization"] || "");
+        const bearerToken = authHeader.toLowerCase().startsWith("bearer ")
+            ? authHeader.slice(7).trim()
+            : undefined;
+        return this.authService.refreshMobileSession({
+            refreshToken: hasRefreshToken ? refreshToken.trim() : undefined,
+            bearerToken,
+        });
     }
     async logout(res) {
         res.clearCookie("admin_token");
@@ -235,17 +249,17 @@ __decorate([
 ], AuthController.prototype, "login", null);
 __decorate([
     (0, common_1.Post)("refresh-mobile"),
-    (0, common_1.UseGuards)(jwt_auth_guard_1.JwtAuthGuard),
     (0, common_1.HttpCode)(common_1.HttpStatus.OK),
     (0, swagger_1.ApiBearerAuth)(),
     (0, swagger_1.ApiOperation)({
-        summary: "Silently renew long-lived session token for mobile app users only",
+        summary: "Silently renew long-lived session tokens for mobile app clients only (accepts refreshToken or valid mobile Bearer token)",
     }),
-    (0, swagger_1.ApiResponse)({ status: 200, description: "Mobile session token refreshed" }),
+    (0, swagger_1.ApiResponse)({ status: 200, description: "Mobile session tokens refreshed" }),
     (0, swagger_1.ApiResponse)({ status: 401, description: "Unauthorized access" }),
     __param(0, (0, common_1.Request)()),
+    __param(1, (0, common_1.Body)("refreshToken")),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object]),
+    __metadata("design:paramtypes", [Object, String]),
     __metadata("design:returntype", Promise)
 ], AuthController.prototype, "refreshMobileSession", null);
 __decorate([

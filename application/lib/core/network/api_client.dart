@@ -4,19 +4,16 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../config/app_config.dart';
 import '../storage/secure_storage_service.dart';
+import '../../features/auth/providers/auth_provider.dart';
 
 /// Centralized Dio client provider. All repositories must use this.
 /// Do NOT create a second Dio() instance in any repository or datasource.
 final apiClientProvider = Provider<Dio>((ref) {
-  final storage = ref.watch(_secureStorageForInterceptorProvider);
-  return _buildDioClient(storage);
+  final storage = ref.watch(secureStorageServiceProvider);
+  return _buildDioClient(storage, ref);
 });
 
-final _secureStorageForInterceptorProvider = Provider<SecureStorageService>((ref) {
-  return SecureStorageService();
-});
-
-Dio _buildDioClient(SecureStorageService storage) {
+Dio _buildDioClient(SecureStorageService storage, Ref ref) {
   final dio = Dio(
     BaseOptions(
       baseUrl: AppConfig.baseUrl,
@@ -31,13 +28,16 @@ Dio _buildDioClient(SecureStorageService storage) {
     ),
   );
 
-  // Auth interceptor — automatically attaches Bearer token when present.
+  // Auth interceptor — automatically attaches Bearer token when present
+  // and on mobile (!kIsWeb) seamlessly recovers from 401 via rolling refresh token.
   dio.interceptors.add(
     InterceptorsWrapper(
       onRequest: (options, handler) async {
-        final token = await storage.getToken();
-        if (token != null && token.isNotEmpty) {
-          options.headers['Authorization'] = 'Bearer $token';
+        if (options.headers['Authorization'] == null) {
+          final token = await storage.getToken();
+          if (token != null && token.isNotEmpty) {
+            options.headers['Authorization'] = 'Bearer $token';
+          }
         }
         return handler.next(options);
       },
@@ -60,8 +60,33 @@ Dio _buildDioClient(SecureStorageService storage) {
         }
         return handler.next(response);
       },
-      onError: (DioException e, handler) {
-        // Do not expose raw DioException to callers; convert to ApiException.
+      onError: (DioException e, handler) async {
+        final status = e.response?.statusCode;
+        final path = e.requestOptions.path;
+        final skipRetry = e.requestOptions.extra['skipAuthRetry'] == true;
+        final isAuthEndpoint = path.contains('/auth/login') ||
+            path.contains('/auth/register') ||
+            path.contains('/auth/refresh-mobile');
+
+        if (!kIsWeb && status == 401 && !skipRetry && !isAuthEndpoint) {
+          try {
+            final recovered = await ref
+                .read(authNotifierProvider.notifier)
+                .tryRecoverMobileSession();
+            if (recovered) {
+              final freshToken = await storage.getToken();
+              if (freshToken != null && freshToken.isNotEmpty) {
+                final retryOpts = e.requestOptions;
+                retryOpts.headers['Authorization'] = 'Bearer $freshToken';
+                retryOpts.extra['skipAuthRetry'] = true;
+                final retryResponse = await dio.fetch(retryOpts);
+                return handler.resolve(retryResponse);
+              }
+            }
+          } catch (_) {
+            // Fall through to original error handler
+          }
+        }
         return handler.next(e);
       },
     ),
